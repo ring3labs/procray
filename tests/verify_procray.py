@@ -206,7 +206,7 @@ def test_5_mcp_stdio_protocol() -> None:
 
 def test_6_version_and_cli_update_help() -> None:
     rc, data = run_cli("--version", "--json")
-    assert rc == 0 and data["name"] == "ProcRay" and data["version"] == "1.2.0", f"Bad version: {data}"
+    assert rc == 0 and data["name"] == "ProcRay" and data["version"] == "1.2.1", f"Bad version: {data}"
     print(f"PASS [6/7] Version JSON: {data['name']} v{data['version']} ({data['org']})")
 
 

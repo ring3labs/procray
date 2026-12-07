@@ -587,7 +587,7 @@ pre.code {
         </g>
       </svg>
       <span class="brand-name">ProcRay</span>
-      <span class="badge" id="verBadge">v1.2.0</span>
+      <span class="badge" id="verBadge">v1.2.1</span>
       <button type="button" class="badge update-pill" id="updateBadge" style="display:none"></button>
       <span class="brand-org">ring3labs</span>
     </div>
@@ -1087,7 +1087,7 @@ procray --mcp</pre>
                 <div class="upd-banner">
                   <div class="upd-top">
                     <div class="upd-meta">
-                      <span class="upd-ver" id="updCurrentVer">ProcRay v1.2.0</span>
+                      <span class="upd-ver" id="updCurrentVer">ProcRay v1.2.1</span>
                       <span class="pill muted" id="updStatusPill" data-i18n="upd_idle">Ready to check</span>
                     </div>
                     <div class="upd-actions">
@@ -1162,7 +1162,7 @@ procray --mcp</pre>
                       </g>
                     </svg>
                     <div>
-                      <div class="about-title" id="aboutTitle">ProcRay v1.2.0 · ring3labs</div>
+                      <div class="about-title" id="aboutTitle">ProcRay v1.2.1 · ring3labs</div>
                       <div class="about-sub" data-i18n="s_about_meta">Native Windows x64 C++20 · Pure Ring 3 · Zero Telemetry · MIT License</div>
                     </div>
                   </div>
@@ -1607,7 +1607,7 @@ procray --mcp</pre>
   const LANG_NAMES = { en: 'English', ru: 'Русский', uk: 'Українська', de: 'Deutsch', es: 'Español', zh: '简体中文' };
 
   const state = {
-    version: '1.2.0',
+    version: '1.2.1',
     tab: 'processes',
     sortBy: 'cpu',
     filter: '',
@@ -2382,7 +2382,7 @@ procray --mcp</pre>
     if (!msg || typeof msg !== 'object') return;
     switch (msg.type) {
       case 'init':
-        state.version = msg.version || '1.2.0';
+        state.version = msg.version || '1.2.1';
         $('verBadge').textContent = 'v' + state.version;
         state.exePath = msg.exe_path || 'procray.exe';
         state.isElevated = !!msg.is_elevated;
