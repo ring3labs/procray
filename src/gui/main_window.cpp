@@ -67,7 +67,7 @@ struct NativeStrings {
 NativeStrings GetNativeStrings(std::string_view lang) {
     if (lang == "ru") {
         return {
-            L"ProcRay — Монитор процессов, блокировок и портов",
+            L"ProcRay - мониторинг",
             L"Открыть ProcRay",
             L"Разблокировка файлов",
             L"Радар портов",
@@ -79,7 +79,7 @@ NativeStrings GetNativeStrings(std::string_view lang) {
     }
     if (lang == "uk") {
         return {
-            L"ProcRay — Монітор процесів, блокувань і портів",
+            L"ProcRay - моніторинг",
             L"Відкрити ProcRay",
             L"Розблокування файлів",
             L"Радар портів",
@@ -91,7 +91,7 @@ NativeStrings GetNativeStrings(std::string_view lang) {
     }
     if (lang == "de") {
         return {
-            L"ProcRay — Prozess-, Sperr- & Port-Analyse",
+            L"ProcRay - Monitor",
             L"ProcRay öffnen",
             L"Datei-Entsperrer",
             L"Port-Radar",
@@ -103,7 +103,7 @@ NativeStrings GetNativeStrings(std::string_view lang) {
     }
     if (lang == "es") {
         return {
-            L"ProcRay — Monitor de procesos, bloqueos y puertos",
+            L"ProcRay - Monitor",
             L"Abrir ProcRay",
             L"Desbloqueador de archivos",
             L"Radar de puertos",
@@ -115,7 +115,7 @@ NativeStrings GetNativeStrings(std::string_view lang) {
     }
     if (lang == "zh") {
         return {
-            L"ProcRay — 进程、文件锁与端口透视",
+            L"ProcRay - 系统监控",
             L"打开 ProcRay",
             L"文件解锁器",
             L"端口雷达",
@@ -126,7 +126,7 @@ NativeStrings GetNativeStrings(std::string_view lang) {
         };
     }
     return {
-        L"ProcRay — Process, Lock & Port X-Ray",
+        L"ProcRay - Monitor",
         L"Open ProcRay",
         L"File Unlocker",
         L"Port Radar",
