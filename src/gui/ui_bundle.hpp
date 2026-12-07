@@ -324,12 +324,13 @@ pre.code {
         </g>
       </svg>
       <span class="brand-name">ProcRay</span>
-      <span class="badge" id="verBadge">v1.0.2</span>
+      <span class="badge" id="verBadge">v1.1.0</span>
       <span class="brand-org">ring3labs</span>
     </div>
     <div class="top-controls">
       <button type="button" class="badge elevate-btn" id="privBadge" title="Click to restart ProcRay as Administrator">Run as Admin ↑</button>
       <span class="badge hung" id="hungBadge" style="display:none">0 FROZEN</span>
+      <button class="btn sm" id="btnHideTray" title="Hide ProcRay to Windows System Tray (0% background CPU)">↓ Tray</button>
       <button class="btn sm" id="btnPrivacy" title="Mask Windows username in file paths (great for screenshots &amp; streams)">Privacy</button>
       <div class="cadence" title="Refresh interval (auto-pauses when minimized)">
         <button data-ms="1000">1s</button>
@@ -837,6 +838,7 @@ procray --mcp</pre>
   $('privBadge').addEventListener('click', () => {
     if (!state.isElevated) send({ action: 'elevate' });
   });
+  $('btnHideTray').addEventListener('click', () => send({ action: 'hide_to_tray' }));
 
   function disarmKill() {
     clearTimeout(state.armedTimer);
@@ -883,7 +885,7 @@ procray --mcp</pre>
     if (!msg || typeof msg !== 'object') return;
     switch (msg.type) {
       case 'init':
-        $('verBadge').textContent = 'v' + (msg.version || '1.0.2');
+        $('verBadge').textContent = 'v' + (msg.version || '1.1.0');
         state.exePath = msg.exe_path || 'procray.exe';
         state.isElevated = !!msg.is_elevated;
         if (msg.privacy_default) {
@@ -933,6 +935,9 @@ procray --mcp</pre>
       case 'window_state':
         state.minimized = !!msg.minimized;
         if (!state.minimized) requestSnapshot();
+        break;
+      case 'switch_tab':
+        if (msg.tab) switchTab(msg.tab);
         break;
     }
   });

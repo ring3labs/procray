@@ -22,7 +22,7 @@
 
 ## Why ProcRay?
 
-* **Built for weak PCs and heavy workloads:** One static **~570 KB** C++20 executable (`/MT` + `WebView2LoaderStatic.lib`) with **zero external DLLs**, zero Python/Node runtime, and zero 200 MB Electron overhead. Polling pauses automatically when minimized (`0.0%` background CPU).
+* **Built for weak PCs and heavy workloads:** One static **~595 KB** C++20 executable (`/MT` + `WebView2LoaderStatic.lib`) with **zero external DLLs**, zero Python/Node runtime, and zero 200 MB Electron overhead. Lives quietly in the **Windows System Tray** (`↓ Tray` or close `✕`), automatically pausing polling (`0.0%` background CPU) and trimming idle memory while hidden.
 * **Instant File & Folder Unlocker:** Uses the official Windows **Restart Manager API** (`RmGetList`) combined with running executable & loaded DLL prefix scanning — drop any locked file or stuck `build/` folder to find and release every holding process in milliseconds.
 * **Port & Socket Radar (IPv4 + IPv6):** Queries `GetExtendedTcpTable` and `GetExtendedUdpTable` across TCP/UDP to see who owns port `3000`, `5432`, or `8080`, with 1-click **Free Port**.
 * **Process & Freeze X-Ray:** Native `.exe` app icons (cached via Windows WIC), live CPU %, real Private RAM, Disk I/O B/s, automatic hung GUI detection (`IsHungAppWindow`), Privacy Mode path masking, and a slide-out **Deep X-Ray Drawer** listing full paths, open ports, and loaded `.dll` modules.

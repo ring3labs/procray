@@ -29,8 +29,15 @@ namespace procray {
 namespace {
 
 constexpr UINT WM_APP_IPC_FLUSH = WM_APP + 1;
+constexpr UINT WM_APP_TRAY = WM_APP + 2;
+constexpr UINT WM_APP_SHOW_WINDOW = WM_APP + 3;
 constexpr UINT_PTR IDT_CAPTURE_PREVIEW = 9001;
 constexpr DWORD kDwmUseImmersiveDarkMode = 20;
+
+constexpr UINT IDM_TRAY_OPEN = 40001;
+constexpr UINT IDM_TRAY_LOCKS = 40002;
+constexpr UINT IDM_TRAY_PORTS = 40003;
+constexpr UINT IDM_TRAY_QUIT = 40004;
 
 template <typename Interface>
 class ComBase : public Interface {
@@ -183,6 +190,7 @@ public:
     explicit MainWindow(const GuiLaunchOptions& opts) : opts_(opts) {}
 
     ~MainWindow() {
+        remove_tray_icon();
         stop_worker();
         if (webview_) {
             webview_->Release();
@@ -193,6 +201,10 @@ public:
             controller_->Release();
             controller_ = nullptr;
         }
+        if (tray_icon_) {
+            DestroyIcon(tray_icon_);
+            tray_icon_ = nullptr;
+        }
         if (bg_brush_) {
             DeleteObject(bg_brush_);
             bg_brush_ = nullptr;
@@ -200,7 +212,24 @@ public:
     }
 
     int run(HINSTANCE hinst) {
+        const bool interactive = opts_.capture_preview_path.empty();
+        UniqueHandle single_instance_mutex;
+        if (interactive) {
+            single_instance_mutex.reset(
+                CreateMutexW(nullptr, FALSE, L"Local\\Ring3Labs_ProcRay_SingleInstance"));
+            if (single_instance_mutex && GetLastError() == ERROR_ALREADY_EXISTS) {
+                if (HWND existing = FindWindowW(L"ProcRayMainWindowClass", nullptr)) {
+                    PostMessageW(existing, WM_APP_SHOW_WINDOW, 0, 0);
+                    return 0;
+                }
+            }
+        }
+
+        taskbar_created_msg_ = RegisterWindowMessageW(L"TaskbarCreated");
         bg_brush_ = CreateSolidBrush(RGB(9, 9, 11));
+        tray_icon_ = static_cast<HICON>(LoadImageW(
+            hinst, MAKEINTRESOURCEW(IDI_APPICON), IMAGE_ICON,
+            GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), LR_DEFAULTCOLOR));
 
         WNDCLASSEXW wc{};
         wc.cbSize = sizeof(wc);
@@ -208,14 +237,14 @@ public:
         wc.lpfnWndProc = &MainWindow::StaticWndProc;
         wc.hInstance = hinst;
         wc.hIcon = LoadIconW(hinst, MAKEINTRESOURCEW(IDI_APPICON));
-        wc.hIconSm = LoadIconW(hinst, MAKEINTRESOURCEW(IDI_APPICON));
+        wc.hIconSm = tray_icon_ ? tray_icon_ : LoadIconW(hinst, MAKEINTRESOURCEW(IDI_APPICON));
         wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
         wc.hbrBackground = bg_brush_;
         wc.lpszClassName = L"ProcRayMainWindowClass";
         RegisterClassExW(&wc);
 
-        const int init_w = opts_.capture_preview_path.empty() ? 1240 : 1280;
-        const int init_h = opts_.capture_preview_path.empty() ? 800 : 800;
+        const int init_w = interactive ? 1240 : 1280;
+        const int init_h = 800;
 
         int screen_w = GetSystemMetrics(SM_CXSCREEN);
         int screen_h = GetSystemMetrics(SM_CYSCREEN);
@@ -232,8 +261,12 @@ public:
         DwmSetWindowAttribute(hwnd_, kDwmUseImmersiveDarkMode, &dark, sizeof(dark));
         DragAcceptFiles(hwnd_, TRUE);
 
+        if (interactive) {
+            add_tray_icon();
+        }
+
         start_worker();
-        ShowWindow(hwnd_, opts_.capture_preview_path.empty() ? SW_SHOW : SW_SHOWNOACTIVATE);
+        ShowWindow(hwnd_, interactive ? SW_SHOW : SW_SHOWNOACTIVATE);
         UpdateWindow(hwnd_);
 
         init_webview();
@@ -244,6 +277,7 @@ public:
             DispatchMessageW(&msg);
         }
 
+        remove_tray_icon();
         stop_worker();
         return exit_code_;
     }
@@ -252,6 +286,11 @@ private:
     GuiLaunchOptions opts_;
     HWND hwnd_ = nullptr;
     HBRUSH bg_brush_ = nullptr;
+    HICON tray_icon_ = nullptr;
+    NOTIFYICONDATAW nid_{};
+    bool tray_added_ = false;
+    bool really_quit_ = false;
+    UINT taskbar_created_msg_ = 0;
     ICoreWebView2Controller* controller_ = nullptr;
     ICoreWebView2* webview_ = nullptr;
     int exit_code_ = 0;
@@ -283,6 +322,13 @@ private:
     }
 
     LRESULT wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+        if (taskbar_created_msg_ != 0 && msg == taskbar_created_msg_ &&
+            opts_.capture_preview_path.empty()) {
+            tray_added_ = false;
+            add_tray_icon();
+            return 0;
+        }
+
         switch (msg) {
             case WM_SIZE:
                 resize_webview();
@@ -305,6 +351,7 @@ private:
                 HDROP hdrop = reinterpret_cast<HDROP>(wp);
                 wchar_t path_buf[4096]{};
                 if (DragQueryFileW(hdrop, 0, path_buf, _countof(path_buf)) > 0) {
+                    restore_from_tray();
                     JsonValue msg_j = JsonValue::make_object();
                     msg_j.set("type", "picked_path");
                     msg_j.set("path", WideToUtf8(path_buf));
@@ -323,6 +370,48 @@ private:
                 flush_outbound();
                 return 0;
 
+            case WM_APP_SHOW_WINDOW:
+                restore_from_tray();
+                return 0;
+
+            case WM_APP_TRAY:
+                if (lp == WM_LBUTTONUP || lp == WM_LBUTTONDBLCLK) {
+                    restore_from_tray();
+                } else if (lp == WM_RBUTTONUP || lp == WM_CONTEXTMENU) {
+                    show_tray_menu();
+                }
+                return 0;
+
+            case WM_COMMAND:
+                switch (LOWORD(wp)) {
+                    case IDM_TRAY_OPEN:
+                        restore_from_tray();
+                        return 0;
+                    case IDM_TRAY_LOCKS:
+                        restore_from_tray("locks");
+                        return 0;
+                    case IDM_TRAY_PORTS:
+                        restore_from_tray("ports");
+                        return 0;
+                    case IDM_TRAY_QUIT:
+                        really_quit_ = true;
+                        DestroyWindow(hwnd);
+                        return 0;
+                }
+                break;
+
+            case WM_CLOSE:
+                if (tray_added_ && !really_quit_ && opts_.capture_preview_path.empty()) {
+                    hide_to_tray();
+                    return 0;
+                }
+                DestroyWindow(hwnd);
+                return 0;
+
+            case WM_QUERYENDSESSION:
+                really_quit_ = true;
+                return TRUE;
+
             case WM_TIMER:
                 if (wp == IDT_CAPTURE_PREVIEW) {
                     KillTimer(hwnd, IDT_CAPTURE_PREVIEW);
@@ -332,10 +421,88 @@ private:
                 break;
 
             case WM_DESTROY:
+                remove_tray_icon();
                 PostQuitMessage(0);
                 return 0;
         }
         return DefWindowProcW(hwnd, msg, wp, lp);
+    }
+
+    void add_tray_icon() {
+        if (!hwnd_ || tray_added_) return;
+        nid_ = {};
+        nid_.cbSize = sizeof(nid_);
+        nid_.hWnd = hwnd_;
+        nid_.uID = 1;
+        nid_.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
+        nid_.uCallbackMessage = WM_APP_TRAY;
+        nid_.hIcon = tray_icon_ ? tray_icon_ : LoadIconW(nullptr, IDI_APPLICATION);
+        wcscpy_s(nid_.szTip, L"ProcRay — Process, Lock & Port X-Ray");
+        tray_added_ = Shell_NotifyIconW(NIM_ADD, &nid_) != FALSE;
+    }
+
+    void remove_tray_icon() {
+        if (!tray_added_) return;
+        Shell_NotifyIconW(NIM_DELETE, &nid_);
+        tray_added_ = false;
+    }
+
+    void hide_to_tray() {
+        if (!hwnd_) return;
+        if (!tray_added_ && opts_.capture_preview_path.empty()) {
+            add_tray_icon();
+        }
+        ShowWindow(hwnd_, SW_HIDE);
+        if (webview_) {
+            JsonValue st = JsonValue::make_object();
+            st.set("type", "window_state");
+            st.set("minimized", true);
+            post_json_to_ui(st.dump());
+        }
+        SetProcessWorkingSetSize(GetCurrentProcess(), static_cast<SIZE_T>(-1),
+                                 static_cast<SIZE_T>(-1));
+    }
+
+    void restore_from_tray(const char* target_tab = nullptr) {
+        if (!hwnd_) return;
+        if (IsIconic(hwnd_)) {
+            ShowWindow(hwnd_, SW_RESTORE);
+        } else {
+            ShowWindow(hwnd_, SW_SHOW);
+        }
+        SetForegroundWindow(hwnd_);
+        resize_webview();
+        if (webview_) {
+            JsonValue st = JsonValue::make_object();
+            st.set("type", "window_state");
+            st.set("minimized", false);
+            post_json_to_ui(st.dump());
+            if (target_tab && *target_tab) {
+                JsonValue tab_msg = JsonValue::make_object();
+                tab_msg.set("type", "switch_tab");
+                tab_msg.set("tab", target_tab);
+                post_json_to_ui(tab_msg.dump());
+            }
+        }
+    }
+
+    void show_tray_menu() {
+        HMENU menu = CreatePopupMenu();
+        if (!menu) return;
+        AppendMenuW(menu, MF_STRING, IDM_TRAY_OPEN, L"Open ProcRay");
+        SetMenuDefaultItem(menu, IDM_TRAY_OPEN, FALSE);
+        AppendMenuW(menu, MF_STRING, IDM_TRAY_LOCKS, L"File Unlocker");
+        AppendMenuW(menu, MF_STRING, IDM_TRAY_PORTS, L"Port Radar");
+        AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+        AppendMenuW(menu, MF_STRING, IDM_TRAY_QUIT, L"Quit ProcRay");
+
+        POINT pt{};
+        GetCursorPos(&pt);
+        SetForegroundWindow(hwnd_);
+        TrackPopupMenu(menu, TPM_RIGHTBUTTON | TPM_BOTTOMALIGN | TPM_LEFTALIGN,
+                       pt.x, pt.y, 0, hwnd_, nullptr);
+        PostMessageW(hwnd_, WM_NULL, 0, 0);
+        DestroyMenu(menu);
     }
 
     void resize_webview() {
@@ -542,13 +709,18 @@ private:
         if (!ParseJson(raw_json, req, err) || !req.is_object()) return;
 
         const std::string action = req.get_string("action");
+        if (action == "hide_to_tray") {
+            hide_to_tray();
+            return;
+        }
         if (action == "elevate") {
             if (IsProcessElevated()) return;
             std::wstring self = GetSelfExePath();
             auto res = reinterpret_cast<intptr_t>(
                 ShellExecuteW(hwnd_, L"runas", self.c_str(), nullptr, nullptr, SW_SHOWNORMAL));
             if (res > 32) {
-                PostMessageW(hwnd_, WM_CLOSE, 0, 0);
+                really_quit_ = true;
+                DestroyWindow(hwnd_);
             } else {
                 JsonValue msg = JsonValue::make_object();
                 msg.set("type", "toast");
