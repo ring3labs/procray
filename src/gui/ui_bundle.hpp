@@ -309,24 +309,22 @@ pre.code {
 <div class="app">
   <header class="topbar">
     <div class="brand">
-      <!-- ring3labs-v2-linear sculpted monochrome mark -->
+      <!-- ProcRay Linear Sliced P mark -->
       <svg width="24" height="24" viewBox="0 0 1024 1024" aria-hidden="true">
         <defs>
-          <clipPath id="ht"><rect x="100" y="100" width="824" height="436"/></clipPath>
-          <clipPath id="b1"><rect x="100" y="564" width="824" height="66"/></clipPath>
-          <clipPath id="b2"><rect x="100" y="658" width="824" height="66"/></clipPath>
-          <clipPath id="b3"><rect x="100" y="752" width="824" height="160"/></clipPath>
+          <clipPath id="pTop"><rect x="-100" y="-100" width="1224" height="632" transform="rotate(-35 512 512)"/></clipPath>
+          <clipPath id="pMid"><rect x="-100" y="564" width="1224" height="82" transform="rotate(-35 512 512)"/></clipPath>
+          <clipPath id="pBot"><rect x="-100" y="680" width="1224" height="380" transform="rotate(-35 512 512)"/></clipPath>
         </defs>
-        <rect width="1024" height="1024" rx="220" fill="#18181F"/>
-        <g transform="rotate(-35 512 512)">
-          <circle cx="512" cy="512" r="248" fill="none" stroke="#FAFAFA" stroke-width="192" clip-path="url(#ht)"/>
-          <circle cx="512" cy="512" r="248" fill="none" stroke="#D4D4D8" stroke-width="192" clip-path="url(#b1)"/>
-          <circle cx="512" cy="512" r="248" fill="none" stroke="#9A9AA6" stroke-width="192" clip-path="url(#b2)"/>
-          <circle cx="512" cy="512" r="248" fill="none" stroke="#62626E" stroke-width="192" clip-path="url(#b3)"/>
+        <rect x="32" y="32" width="960" height="960" rx="224" fill="#18181F" stroke="#2C2C38" stroke-width="24"/>
+        <g transform="translate(81.92 81.92) scale(0.84)">
+          <path fill="#FAFAFA" fill-rule="evenodd" d="M 264 184 L 532 184 A 228 228 0 0 1 532 640 L 396 640 L 396 840 L 264 840 Z M 396 316 L 396 508 L 532 508 A 96 96 0 0 0 532 316 Z" clip-path="url(#pTop)"/>
+          <path fill="#B4B4BE" fill-rule="evenodd" d="M 264 184 L 532 184 A 228 228 0 0 1 532 640 L 396 640 L 396 840 L 264 840 Z M 396 316 L 396 508 L 532 508 A 96 96 0 0 0 532 316 Z" clip-path="url(#pMid)"/>
+          <path fill="#686875" fill-rule="evenodd" d="M 264 184 L 532 184 A 228 228 0 0 1 532 640 L 396 640 L 396 840 L 264 840 Z M 396 316 L 396 508 L 532 508 A 96 96 0 0 0 532 316 Z" clip-path="url(#pBot)"/>
         </g>
       </svg>
       <span class="brand-name">ProcRay</span>
-      <span class="badge" id="verBadge">v1.0.0</span>
+      <span class="badge" id="verBadge">v1.0.2</span>
       <span class="brand-org">ring3labs</span>
     </div>
     <div class="top-controls">
@@ -885,7 +883,7 @@ procray --mcp</pre>
     if (!msg || typeof msg !== 'object') return;
     switch (msg.type) {
       case 'init':
-        $('verBadge').textContent = 'v' + (msg.version || '1.0.1');
+        $('verBadge').textContent = 'v' + (msg.version || '1.0.2');
         state.exePath = msg.exe_path || 'procray.exe';
         state.isElevated = !!msg.is_elevated;
         if (msg.privacy_default) {
