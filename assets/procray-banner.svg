@@ -1,0 +1,160 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" width="1280" height="640">
+  <defs>
+    <radialGradient id="bannerBg" cx="24%" cy="50%" r="85%">
+      <stop offset="0%" stop-color="#11151E"/>
+      <stop offset="100%" stop-color="#0A0B0E"/>
+    </radialGradient>
+    <radialGradient id="gridFade" cx="50%" cy="50%" r="58%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.9"/>
+      <stop offset="75%" stop-color="#FFFFFF" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.0"/>
+    </radialGradient>
+    <mask id="gridMask">
+      <rect width="1280" height="640" fill="url(#gridFade)"/>
+    </mask>
+  </defs>
+
+  <rect width="1280" height="640" fill="url(#bannerBg)"/>
+  <g mask="url(#gridMask)">
+    <line x1="0" y1="0" x2="0" y2="640" stroke="#1B202C" stroke-width="1"/>
+    <line x1="64" y1="0" x2="64" y2="640" stroke="#1B202C" stroke-width="1"/>
+    <line x1="128" y1="0" x2="128" y2="640" stroke="#1B202C" stroke-width="1"/>
+    <line x1="192" y1="0" x2="192" y2="640" stroke="#1B202C" stroke-width="1"/>
+    <line x1="256" y1="0" x2="256" y2="640" stroke="#1B202C" stroke-width="1"/>
+    <line x1="320" y1="0" x2="320" y2="640" stroke="#1B202C" stroke-width="1"/>
+    <line x1="384" y1="0" x2="384" y2="640" stroke="#1B202C" stroke-width="1"/>
+    <line x1="448" y1="0" x2="448" y2="640" stroke="#1B202C" stroke-width="1"/>
+    <line x1="512" y1="0" x2="512" y2="640" stroke="#1B202C" stroke-width="1"/>
+    <line x1="576" y1="0" x2="576" y2="640" stroke="#1B202C" stroke-width="1"/>
+    <line x1="640" y1="0" x2="640" y2="640" stroke="#1B202C" stroke-width="1"/>
+    <line x1="704" y1="0" x2="704" y2="640" stroke="#1B202C" stroke-width="1"/>
+    <line x1="768" y1="0" x2="768" y2="640" stroke="#1B202C" stroke-width="1"/>
+    <line x1="832" y1="0" x2="832" y2="640" stroke="#1B202C" stroke-width="1"/>
+    <line x1="896" y1="0" x2="896" y2="640" stroke="#1B202C" stroke-width="1"/>
+    <line x1="960" y1="0" x2="960" y2="640" stroke="#1B202C" stroke-width="1"/>
+    <line x1="1024" y1="0" x2="1024" y2="640" stroke="#1B202C" stroke-width="1"/>
+    <line x1="1088" y1="0" x2="1088" y2="640" stroke="#1B202C" stroke-width="1"/>
+    <line x1="1152" y1="0" x2="1152" y2="640" stroke="#1B202C" stroke-width="1"/>
+    <line x1="1216" y1="0" x2="1216" y2="640" stroke="#1B202C" stroke-width="1"/>
+    <line x1="1280" y1="0" x2="1280" y2="640" stroke="#1B202C" stroke-width="1"/>
+    <line x1="0" y1="0" x2="1280" y2="0" stroke="#1B202C" stroke-width="1"/>
+    <line x1="0" y1="64" x2="1280" y2="64" stroke="#1B202C" stroke-width="1"/>
+    <line x1="0" y1="128" x2="1280" y2="128" stroke="#1B202C" stroke-width="1"/>
+    <line x1="0" y1="192" x2="1280" y2="192" stroke="#1B202C" stroke-width="1"/>
+    <line x1="0" y1="256" x2="1280" y2="256" stroke="#1B202C" stroke-width="1"/>
+    <line x1="0" y1="320" x2="1280" y2="320" stroke="#1B202C" stroke-width="1"/>
+    <line x1="0" y1="384" x2="1280" y2="384" stroke="#1B202C" stroke-width="1"/>
+    <line x1="0" y1="448" x2="1280" y2="448" stroke="#1B202C" stroke-width="1"/>
+    <line x1="0" y1="512" x2="1280" y2="512" stroke="#1B202C" stroke-width="1"/>
+    <line x1="0" y1="576" x2="1280" y2="576" stroke="#1B202C" stroke-width="1"/>
+    <line x1="0" y1="640" x2="1280" y2="640" stroke="#1B202C" stroke-width="1"/>
+  </g>
+
+  <!-- Subtle architectural frame hairline -->
+  <rect x="24" y="24" width="1232" height="592" rx="16" fill="none" stroke="#1E2330" stroke-width="1.5"/>
+
+  <!-- Left ProcRay Optical X-Ray Emblem -->
+  <g transform="translate(81.84 99.84) scale(0.43)">
+  <defs>
+    <clipPath id="bnLensClip">
+      <circle cx="512.0" cy="512.0" r="274"/>
+    </clipPath>
+  </defs>
+  <g id="bnEmblem">
+    <!-- Opaque process bars outside lens -->
+    <rect x="148" y="332" width="728" height="64" rx="14" fill="#1B202C" stroke="#2D3548" stroke-width="3"/>
+    <rect x="148" y="480" width="728" height="64" rx="14" fill="#1B202C" stroke="#2D3548" stroke-width="3"/>
+    <rect x="148" y="628" width="728" height="64" rx="14" fill="#1B202C" stroke="#2D3548" stroke-width="3"/>
+
+    <!-- Illuminated X-Ray interior clipped cleanly to circular aperture -->
+    <g clip-path="url(#bnLensClip)">
+      <circle cx="512.0" cy="512.0" r="276" fill="#0E1420"/>
+      <line x1="256" y1="220" x2="256" y2="804" stroke="#182235" stroke-width="2"/>
+      <line x1="220" y1="256" x2="804" y2="256" stroke="#182235" stroke-width="2"/>
+      <line x1="304" y1="220" x2="304" y2="804" stroke="#182235" stroke-width="2"/>
+      <line x1="220" y1="304" x2="804" y2="304" stroke="#182235" stroke-width="2"/>
+      <line x1="352" y1="220" x2="352" y2="804" stroke="#182235" stroke-width="2"/>
+      <line x1="220" y1="352" x2="804" y2="352" stroke="#182235" stroke-width="2"/>
+      <line x1="400" y1="220" x2="400" y2="804" stroke="#182235" stroke-width="2"/>
+      <line x1="220" y1="400" x2="804" y2="400" stroke="#182235" stroke-width="2"/>
+      <line x1="448" y1="220" x2="448" y2="804" stroke="#182235" stroke-width="2"/>
+      <line x1="220" y1="448" x2="804" y2="448" stroke="#182235" stroke-width="2"/>
+      <line x1="496" y1="220" x2="496" y2="804" stroke="#182235" stroke-width="2"/>
+      <line x1="220" y1="496" x2="804" y2="496" stroke="#182235" stroke-width="2"/>
+      <line x1="544" y1="220" x2="544" y2="804" stroke="#182235" stroke-width="2"/>
+      <line x1="220" y1="544" x2="804" y2="544" stroke="#182235" stroke-width="2"/>
+      <line x1="592" y1="220" x2="592" y2="804" stroke="#182235" stroke-width="2"/>
+      <line x1="220" y1="592" x2="804" y2="592" stroke="#182235" stroke-width="2"/>
+      <line x1="640" y1="220" x2="640" y2="804" stroke="#182235" stroke-width="2"/>
+      <line x1="220" y1="640" x2="804" y2="640" stroke="#182235" stroke-width="2"/>
+      <line x1="688" y1="220" x2="688" y2="804" stroke="#182235" stroke-width="2"/>
+      <line x1="220" y1="688" x2="804" y2="688" stroke="#182235" stroke-width="2"/>
+      <line x1="736" y1="220" x2="736" y2="804" stroke="#182235" stroke-width="2"/>
+      <line x1="220" y1="736" x2="804" y2="736" stroke="#182235" stroke-width="2"/>
+      <!-- Subtle 45-deg optical scan axis -->
+      <line x1="315.42" y1="708.58" x2="708.58" y2="315.42" stroke="#38BDF8" stroke-opacity="0.24" stroke-width="4"/>
+
+      <!-- Illuminated process bar rails -->
+      <rect x="148" y="332" width="728" height="64" rx="14" fill="#0B1019" stroke="#F8FAFC" stroke-width="6"/>
+      <rect x="148" y="480" width="728" height="64" rx="14" fill="#0B1019" stroke="#F8FAFC" stroke-width="6"/>
+      <rect x="148" y="628" width="728" height="64" rx="14" fill="#0B1019" stroke="#F8FAFC" stroke-width="6"/>
+
+      <!-- Top process bar internal blocks (y=349, h=30) -->
+      <rect x="272" y="349" width="128" height="30" rx="6" fill="#38BDF8"/>
+      <rect x="418" y="349" width="102" height="30" rx="6" fill="#38BDF8"/>
+      <rect x="538" y="349" width="68" height="30" rx="6" fill="#BAE6FD"/>
+      <rect x="624" y="349" width="106" height="30" rx="6" fill="#233B54"/>
+
+      <!-- Middle process bar internal blocks (y=497, h=30) with Vermilion active lock hotspot -->
+      <rect x="256" y="497" width="132" height="30" rx="6" fill="#38BDF8"/>
+      <rect x="408" y="497" width="196" height="30" rx="6" fill="#FF4D00"/>
+      <rect x="624" y="497" width="124" height="30" rx="6" fill="#38BDF8"/>
+
+      <!-- Bottom process bar internal blocks (y=645, h=30) -->
+      <rect x="288" y="645" width="166" height="30" rx="6" fill="#38BDF8"/>
+      <rect x="472" y="645" width="96" height="30" rx="6" fill="#BAE6FD"/>
+      <rect x="586" y="645" width="128" height="30" rx="6" fill="#233B54"/>
+    </g>
+
+    <!-- Precision lens bezel & corner ticks -->
+    <circle cx="512.0" cy="512.0" r="286" fill="none" stroke="#F4F4F6" stroke-width="28"/>
+    <line x1="734.03" y1="289.97" x2="755.24" y2="268.76" stroke="#FF4D00" stroke-width="12" stroke-linecap="butt"/>
+    <line x1="289.97" y1="289.97" x2="268.76" y2="268.76" stroke="#475569" stroke-width="12" stroke-linecap="butt"/>
+    <line x1="289.97" y1="734.03" x2="268.76" y2="755.24" stroke="#475569" stroke-width="12" stroke-linecap="butt"/>
+    <line x1="734.03" y1="734.03" x2="755.24" y2="755.24" stroke="#475569" stroke-width="12" stroke-linecap="butt"/>
+  </g>
+  </g>
+
+  <!-- Right Typography Lockup -->
+  <g transform="translate(546 0)">
+    <!-- Eyebrow badge -->
+    <circle cx="8" cy="204" r="5.5" fill="#FF4D00"/>
+    <text x="26" y="210" fill="#94A3B8" font-family="Consolas, 'Cascadia Mono', 'JetBrains Mono', monospace"
+          font-size="16" font-weight="600" letter-spacing="2.4">RING3LABS  //  OPEN SOURCE WINDOWS DIAGNOSTICS</text>
+
+    <!-- Main Headline -->
+    <text x="0" y="330" fill="#FAFAFA" font-family="'Segoe UI', 'Inter', Arial, sans-serif"
+          font-size="112" font-weight="700" letter-spacing="-4">ProcRay</text>
+
+    <!-- Crisp 2-line Subtitle -->
+    <text x="4" y="392" fill="#CBD5E1" font-family="'Segoe UI', 'Inter', Arial, sans-serif"
+          font-size="26" font-weight="400">Zero-bloat process, file-lock &amp; port X-ray for Windows.</text>
+    <text x="4" y="428" fill="#64748B" font-family="'Segoe UI', 'Inter', Arial, sans-serif"
+          font-size="23" font-weight="400">Single native C++20 binary + built-in MCP server.</text>
+
+    <!-- Precision spec pills -->
+    <g transform="translate(4 472)" font-family="Consolas, 'Cascadia Mono', monospace" font-size="14" font-weight="600" letter-spacing="1.2">
+      <rect x="0" y="0" width="144" height="36" rx="6" fill="#121620" stroke="#252C3D" stroke-width="1.2"/>
+      <text x="72" y="23" fill="#E2E8F0" text-anchor="middle">WIN32 NATIVE</text>
+
+      <rect x="158" y="0" width="136" height="36" rx="6" fill="#121620" stroke="#252C3D" stroke-width="1.2"/>
+      <text x="226" y="23" fill="#38BDF8" text-anchor="middle">&lt; 3 MB .EXE</text>
+
+      <rect x="308" y="0" width="142" height="36" rx="6" fill="#121620" stroke="#252C3D" stroke-width="1.2"/>
+      <text x="379" y="23" fill="#E2E8F0" text-anchor="middle">FILE + PORT</text>
+
+      <rect x="464" y="0" width="128" height="36" rx="6" fill="#121620" stroke="#3D2218" stroke-width="1.2"/>
+      <text x="528" y="23" fill="#FF6B2B" text-anchor="middle">MCP READY</text>
+    </g>
+  </g>
+</svg>

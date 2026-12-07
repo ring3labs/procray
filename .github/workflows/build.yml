@@ -1,0 +1,44 @@
+name: Build & Verify ProcRay
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main ]
+
+permissions:
+  contents: write
+
+jobs:
+  build-win-x64:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Build portable procray.exe (MSVC x64 /MT)
+        shell: pwsh
+        run: .\build.ps1
+
+      - name: Run integration test suite (CLI + Locks + Ports + MCP)
+        shell: pwsh
+        run: python tests/verify_procray.py --skip-gui
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: procray-win-x64
+          path: build/procray.exe
+
+      - name: Publish GitHub Release on tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: build/procray.exe
+          generate_release_notes: true

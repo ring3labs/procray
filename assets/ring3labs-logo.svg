@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <radialGradient id="bgLinear" cx="30%" cy="25%" r="80%">
+      <stop offset="0%" stop-color="#14151A"/>
+      <stop offset="100%" stop-color="#09090B"/>
+    </radialGradient>
+    <clipPath id="halfTop"><rect x="100" y="100" width="824" height="436"/></clipPath>
+    <clipPath id="blade1"><rect x="100" y="564" width="824" height="66"/></clipPath>
+    <clipPath id="blade2"><rect x="100" y="658" width="824" height="66"/></clipPath>
+    <clipPath id="blade3"><rect x="100" y="752" width="824" height="160"/></clipPath>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#bgLinear)"/>
+  <g transform="rotate(-35 512.0 512.0)">
+    <circle cx="512.0" cy="512.0" r="248.0" fill="none" stroke="#FAFAFA" stroke-width="192.0" clip-path="url(#halfTop)"/>
+    <circle cx="512.0" cy="512.0" r="248.0" fill="none" stroke="#D4D4D8" stroke-width="192.0" clip-path="url(#blade1)"/>
+    <circle cx="512.0" cy="512.0" r="248.0" fill="none" stroke="#9A9AA6" stroke-width="192.0" clip-path="url(#blade2)"/>
+    <circle cx="512.0" cy="512.0" r="248.0" fill="none" stroke="#62626E" stroke-width="192.0" clip-path="url(#blade3)"/>
+  </g>
+</svg>

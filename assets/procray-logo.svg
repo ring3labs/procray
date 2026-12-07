@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <rect width="1024" height="1024" fill="#0A0C10"/>
+  <defs>
+    <clipPath id="pr1LensClip">
+      <circle cx="512.0" cy="512.0" r="274"/>
+    </clipPath>
+  </defs>
+  <g id="pr1Emblem">
+    <!-- Opaque process bars outside lens -->
+    <rect x="148" y="332" width="728" height="64" rx="14" fill="#1B202C" stroke="#2D3548" stroke-width="3"/>
+    <rect x="148" y="480" width="728" height="64" rx="14" fill="#1B202C" stroke="#2D3548" stroke-width="3"/>
+    <rect x="148" y="628" width="728" height="64" rx="14" fill="#1B202C" stroke="#2D3548" stroke-width="3"/>
+
+    <!-- Illuminated X-Ray interior clipped cleanly to circular aperture -->
+    <g clip-path="url(#pr1LensClip)">
+      <circle cx="512.0" cy="512.0" r="276" fill="#0E1420"/>
+      <line x1="256" y1="220" x2="256" y2="804" stroke="#182235" stroke-width="2"/>
+      <line x1="220" y1="256" x2="804" y2="256" stroke="#182235" stroke-width="2"/>
+      <line x1="304" y1="220" x2="304" y2="804" stroke="#182235" stroke-width="2"/>
+      <line x1="220" y1="304" x2="804" y2="304" stroke="#182235" stroke-width="2"/>
+      <line x1="352" y1="220" x2="352" y2="804" stroke="#182235" stroke-width="2"/>
+      <line x1="220" y1="352" x2="804" y2="352" stroke="#182235" stroke-width="2"/>
+      <line x1="400" y1="220" x2="400" y2="804" stroke="#182235" stroke-width="2"/>
+      <line x1="220" y1="400" x2="804" y2="400" stroke="#182235" stroke-width="2"/>
+      <line x1="448" y1="220" x2="448" y2="804" stroke="#182235" stroke-width="2"/>
+      <line x1="220" y1="448" x2="804" y2="448" stroke="#182235" stroke-width="2"/>
+      <line x1="496" y1="220" x2="496" y2="804" stroke="#182235" stroke-width="2"/>
+      <line x1="220" y1="496" x2="804" y2="496" stroke="#182235" stroke-width="2"/>
+      <line x1="544" y1="220" x2="544" y2="804" stroke="#182235" stroke-width="2"/>
+      <line x1="220" y1="544" x2="804" y2="544" stroke="#182235" stroke-width="2"/>
+      <line x1="592" y1="220" x2="592" y2="804" stroke="#182235" stroke-width="2"/>
+      <line x1="220" y1="592" x2="804" y2="592" stroke="#182235" stroke-width="2"/>
+      <line x1="640" y1="220" x2="640" y2="804" stroke="#182235" stroke-width="2"/>
+      <line x1="220" y1="640" x2="804" y2="640" stroke="#182235" stroke-width="2"/>
+      <line x1="688" y1="220" x2="688" y2="804" stroke="#182235" stroke-width="2"/>
+      <line x1="220" y1="688" x2="804" y2="688" stroke="#182235" stroke-width="2"/>
+      <line x1="736" y1="220" x2="736" y2="804" stroke="#182235" stroke-width="2"/>
+      <line x1="220" y1="736" x2="804" y2="736" stroke="#182235" stroke-width="2"/>
+      <!-- Subtle 45-deg optical scan axis -->
+      <line x1="315.42" y1="708.58" x2="708.58" y2="315.42" stroke="#38BDF8" stroke-opacity="0.24" stroke-width="4"/>
+
+      <!-- Illuminated process bar rails -->
+      <rect x="148" y="332" width="728" height="64" rx="14" fill="#0B1019" stroke="#F8FAFC" stroke-width="6"/>
+      <rect x="148" y="480" width="728" height="64" rx="14" fill="#0B1019" stroke="#F8FAFC" stroke-width="6"/>
+      <rect x="148" y="628" width="728" height="64" rx="14" fill="#0B1019" stroke="#F8FAFC" stroke-width="6"/>
+
+      <!-- Top process bar internal blocks (y=349, h=30) -->
+      <rect x="272" y="349" width="128" height="30" rx="6" fill="#38BDF8"/>
+      <rect x="418" y="349" width="102" height="30" rx="6" fill="#38BDF8"/>
+      <rect x="538" y="349" width="68" height="30" rx="6" fill="#BAE6FD"/>
+      <rect x="624" y="349" width="106" height="30" rx="6" fill="#233B54"/>
+
+      <!-- Middle process bar internal blocks (y=497, h=30) with Vermilion active lock hotspot -->
+      <rect x="256" y="497" width="132" height="30" rx="6" fill="#38BDF8"/>
+      <rect x="408" y="497" width="196" height="30" rx="6" fill="#FF4D00"/>
+      <rect x="624" y="497" width="124" height="30" rx="6" fill="#38BDF8"/>
+
+      <!-- Bottom process bar internal blocks (y=645, h=30) -->
+      <rect x="288" y="645" width="166" height="30" rx="6" fill="#38BDF8"/>
+      <rect x="472" y="645" width="96" height="30" rx="6" fill="#BAE6FD"/>
+      <rect x="586" y="645" width="128" height="30" rx="6" fill="#233B54"/>
+    </g>
+
+    <!-- Precision lens bezel & corner ticks -->
+    <circle cx="512.0" cy="512.0" r="286" fill="none" stroke="#F4F4F6" stroke-width="28"/>
+    <line x1="734.03" y1="289.97" x2="755.24" y2="268.76" stroke="#FF4D00" stroke-width="12" stroke-linecap="butt"/>
+    <line x1="289.97" y1="289.97" x2="268.76" y2="268.76" stroke="#475569" stroke-width="12" stroke-linecap="butt"/>
+    <line x1="289.97" y1="734.03" x2="268.76" y2="755.24" stroke="#475569" stroke-width="12" stroke-linecap="butt"/>
+    <line x1="734.03" y1="734.03" x2="755.24" y2="755.24" stroke="#475569" stroke-width="12" stroke-linecap="butt"/>
+  </g>
+</svg>

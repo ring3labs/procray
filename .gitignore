@@ -1,0 +1,30 @@
+# Build outputs
+build/
+bin/
+out/
+dist/
+.vs/
+*.exe
+*.dll
+*.lib
+*.obj
+*.pdb
+*.ilk
+*.exp
+*.res
+*.idb
+*.tlog
+*.log
+
+# Local WebView2 & runtime caches
+.webview2/
+*.EBWebView/
+
+# Internal brand QA sheet (keep final SVGs/PNGs/ICOs)
+assets/brand/qa_sheet.png
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+*.user
+*.suo
