@@ -5,7 +5,7 @@
 
 namespace procray {
 
-inline constexpr const char* kProcRayVersion = "1.0.0";
+inline constexpr const char* kProcRayVersion = "1.0.1";
 
 int RunCliCommand(const std::vector<std::wstring>& args);
 

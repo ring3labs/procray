@@ -64,7 +64,18 @@ html, body {
   border: 1px solid var(--border-strong); color: var(--text-2); background: var(--surface);
 }
 .badge.admin { color: var(--emerald); border-color: rgba(16,185,129,0.3); background: var(--emerald-soft); }
+.badge.elevate-btn { cursor: pointer; transition: all .12s; }
+.badge.elevate-btn:hover { color: var(--text); border-color: #4A4A5A; background: var(--surface-2); }
 .badge.hung { color: var(--danger); border-color: rgba(255,77,0,0.35); background: var(--danger-soft); }
+.proc-cell { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.proc-ico { width: 18px; height: 18px; border-radius: 4px; flex-shrink: 0; object-fit: contain; display: block; }
+.proc-ico-fb {
+  width: 18px; height: 18px; border-radius: 4px; flex-shrink: 0;
+  background: #1A1A22; border: 1px solid #2A2A35; display: inline-flex;
+  align-items: center; justify-content: center; color: #71717A; font-family: var(--mono); font-size: 9px;
+}
+.proc-meta { min-width: 0; flex: 1; }
+.btn.danger.armed { background: var(--danger); color: #FFFFFF; border-color: var(--danger); font-weight: 600; }
 
 .top-controls { display: flex; align-items: center; gap: 10px; }
 .cadence {
@@ -319,7 +330,7 @@ pre.code {
       <span class="brand-org">ring3labs</span>
     </div>
     <div class="top-controls">
-      <span class="badge" id="privBadge">STANDARD</span>
+      <button type="button" class="badge elevate-btn" id="privBadge" title="Click to restart ProcRay as Administrator">Run as Admin ↑</button>
       <span class="badge hung" id="hungBadge" style="display:none">0 FROZEN</span>
       <button class="btn sm" id="btnPrivacy" title="Mask Windows username in file paths (great for screenshots &amp; streams)">Privacy</button>
       <div class="cadence" title="Refresh interval (auto-pauses when minimized)">
@@ -515,8 +526,12 @@ procray --mcp</pre>
     pollMs: 2000,
     minimized: false,
     privacy: false,
+    isElevated: false,
     selectedPid: null,
     exePath: 'procray.exe',
+    icons: Object.create(null),
+    armedPid: null,
+    armedTimer: null,
     cpuHist: [],
     ramHist: [],
     allPorts: [],
@@ -527,6 +542,20 @@ procray --mcp</pre>
     if (!p) return '';
     if (!state.privacy) return p;
     return String(p).replace(/^([A-Za-z]:\\Users\\)([^\\]+)/i, '$1dev');
+  }
+
+  function iconHtml(exePath) {
+    const key = exePath ? String(exePath).toLowerCase() : '';
+    const src = key ? state.icons[key] : '';
+    if (src) return `<img class="proc-ico" src="${src}" alt="">`;
+    return `<span class="proc-ico-fb" aria-hidden="true">▪</span>`;
+  }
+
+  function mergeIcons(map) {
+    if (!map || typeof map !== 'object') return;
+    for (const [k, v] of Object.entries(map)) {
+      if (v) state.icons[k] = v;
+    }
   }
 
   function fmtBytes(b) {
@@ -636,7 +665,7 @@ procray --mcp</pre>
       const status = p.is_hung ? '<span class="pill frozen">FROZEN</span>' :
         (p.is_critical ? '<span class="pill muted">SYSTEM</span>' : '<span class="pill ok">OK</span>');
       return `<tr data-pid="${p.pid}"${sel}>
-        <td><div class="proc-name">${esc(p.name)}</div><div class="proc-path">${esc(maskPath(p.exe_path) || 'Protected / System')}</div></td>
+        <td><div class="proc-cell">${iconHtml(p.exe_path)}<div class="proc-meta"><div class="proc-name">${esc(p.name)}</div><div class="proc-path">${esc(maskPath(p.exe_path) || 'Protected / System')}</div></div></div></td>
         <td class="num" style="color:var(--text-2)">${p.pid}</td>
         <td class="num"><div class="bar-cell"><span>${Number(p.cpu_percent).toFixed(1)}%</span><div class="mini-bar"><div class="mini-fill ${cpuCls}" style="width:${Math.min(100, p.cpu_percent)}%"></div></div></div></td>
         <td class="num"><div class="bar-cell"><span>${fmtBytes(p.private_bytes)}</span><div class="mini-bar"><div class="mini-fill ram" style="width:${ramPct.toFixed(0)}%"></div></div></div></td>
@@ -671,8 +700,8 @@ procray --mcp</pre>
         <td style="font-family:var(--mono)"><span style="color:var(--text-3)">${esc(e.local_addr)}:</span><strong style="color:var(--text)">${e.local_port}</strong></td>
         <td style="font-family:var(--mono);color:var(--text-2)">${rem}</td>
         <td><span class="pill ${stCls}">${esc(e.state)}</span></td>
-        <td><span class="proc-name">${esc(e.process_name)}</span> <span style="font-family:var(--mono);color:var(--text-3);font-size:11px">#${e.pid}</span></td>
-        <td class="num"><button class="btn sm danger btn-kill" data-kill-pid="${e.pid}" ${e.is_critical ? 'disabled' : ''}>Free Port</button></td>
+        <td><div class="proc-cell">${iconHtml(e.exe_path)}<div class="proc-meta"><span class="proc-name">${esc(e.process_name)}</span> <span style="font-family:var(--mono);color:var(--text-3);font-size:11px">#${e.pid}</span></div></div></td>
+        <td class="num"><button class="btn sm danger btn-kill" data-kill-pid="${e.pid}" data-orig="Free Port" ${e.is_critical ? 'disabled' : ''}>Free Port</button></td>
       </tr>`;
     }).join('');
   }
@@ -692,17 +721,20 @@ procray --mcp</pre>
     }
     $('lockResults').innerHTML = holders.map(h => `
       <div class="holder-card">
-        <div style="min-width:0">
-          <div style="display:flex;align-items:center;gap:8px">
-            <span class="proc-name" style="font-size:14px">${esc(h.process_name)}</span>
-            <span class="pill muted">PID ${h.pid}</span>
-            <span class="pill frozen">${esc(h.app_type)}</span>
+        <div class="proc-cell" style="flex:1">
+          ${iconHtml(h.exe_path)}
+          <div class="proc-meta">
+            <div style="display:flex;align-items:center;gap:8px">
+              <span class="proc-name" style="font-size:14px">${esc(h.process_name)}</span>
+              <span class="pill muted">PID ${h.pid}</span>
+              <span class="pill frozen">${esc(h.app_type)}</span>
+            </div>
+            <div class="proc-path" style="margin-top:4px">${esc(maskPath(h.exe_path || h.matched_resource))}</div>
           </div>
-          <div class="proc-path" style="margin-top:4px">${esc(maskPath(h.exe_path || h.matched_resource))}</div>
         </div>
         <div style="display:flex;gap:8px;flex-shrink:0">
           ${h.exe_path ? `<button class="btn sm btn-reveal" data-path="${esc(h.exe_path)}">Reveal</button>` : ''}
-          <button class="btn sm danger btn-kill" data-kill-pid="${h.pid}" ${h.is_critical ? 'disabled' : ''}>Unlock (End)</button>
+          <button class="btn sm danger btn-kill" data-kill-pid="${h.pid}" data-orig="Unlock (End)" ${h.is_critical ? 'disabled' : ''}>Unlock (End)</button>
         </div>
       </div>`).join('');
   }
@@ -721,7 +753,7 @@ procray --mcp</pre>
     $('drawerBody').innerHTML = `
       <div class="d-actions">
         ${d.exe_path ? `<button class="btn sm btn-reveal" data-path="${esc(d.exe_path)}">Open Location</button>` : ''}
-        <button class="btn sm danger btn-kill" data-kill-pid="${d.pid}" ${d.is_critical ? 'disabled' : ''}>${d.is_critical ? 'System Protected' : 'End Process'}</button>
+        <button class="btn sm danger btn-kill" data-kill-pid="${d.pid}" data-orig="End Process" ${d.is_critical ? 'disabled' : ''}>${d.is_critical ? 'System Protected' : 'End Process'}</button>
       </div>
       <div class="d-path">${esc(maskPath(d.exe_path) || 'Protected system binary')}</div>
       <div class="d-grid">
@@ -804,14 +836,37 @@ procray --mcp</pre>
     navigator.clipboard.writeText($('cliCheatCode').textContent).then(() => showToast('CLI commands copied.'));
   });
 
+  $('privBadge').addEventListener('click', () => {
+    if (!state.isElevated) send({ action: 'elevate' });
+  });
+
+  function disarmKill() {
+    clearTimeout(state.armedTimer);
+    state.armedPid = null;
+    document.querySelectorAll('.btn-kill.armed').forEach(b => {
+      b.classList.remove('armed');
+      b.textContent = b.dataset.orig || 'End Process';
+    });
+  }
+
   document.body.addEventListener('click', (e) => {
     const killBtn = e.target.closest('[data-kill-pid]');
     if (killBtn) {
       e.stopPropagation();
       const pid = Number(killBtn.dataset.killPid);
-      send({ action: 'kill', pid });
+      if (killBtn.classList.contains('armed') && state.armedPid === pid) {
+        disarmKill();
+        send({ action: 'kill', pid });
+      } else {
+        disarmKill();
+        state.armedPid = pid;
+        killBtn.classList.add('armed');
+        killBtn.textContent = 'Confirm?';
+        state.armedTimer = setTimeout(disarmKill, 3500);
+      }
       return;
     }
+    disarmKill();
     const revBtn = e.target.closest('.btn-reveal');
     if (revBtn) {
       e.stopPropagation();
@@ -830,20 +885,25 @@ procray --mcp</pre>
     if (!msg || typeof msg !== 'object') return;
     switch (msg.type) {
       case 'init':
-        $('verBadge').textContent = 'v' + (msg.version || '1.0.0');
+        $('verBadge').textContent = 'v' + (msg.version || '1.0.1');
         state.exePath = msg.exe_path || 'procray.exe';
+        state.isElevated = !!msg.is_elevated;
         if (msg.privacy_default) {
           state.privacy = true;
           $('btnPrivacy').classList.add('primary');
         }
-        $('privBadge').textContent = msg.is_elevated ? 'ADMIN' : 'STANDARD';
-        $('privBadge').classList.toggle('admin', !!msg.is_elevated);
+        $('privBadge').textContent = state.isElevated ? 'ADMIN' : 'Run as Admin ↑';
+        $('privBadge').classList.toggle('admin', state.isElevated);
+        $('privBadge').classList.toggle('elevate-btn', !state.isElevated);
+        $('privBadge').title = state.isElevated ? 'Running with Administrator privileges' : 'Click to restart ProcRay as Administrator';
         updateMcpConfig();
         break;
       case 'snapshot':
+        mergeIcons(msg.icons);
         renderSnapshot(msg.data, msg.listening_ports);
         break;
       case 'ports':
+        mergeIcons(msg.icons);
         state.allPorts = msg.data?.ports || [];
         renderPorts();
         break;
@@ -852,6 +912,7 @@ procray --mcp</pre>
         $('lockPathInput').value = msg.path || '';
         break;
       case 'locks':
+        mergeIcons(msg.icons);
         renderLocks(msg.data);
         break;
       case 'inspect':

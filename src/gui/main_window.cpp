@@ -1,5 +1,6 @@
 #include "gui/main_window.hpp"
 #include "cli/cli_runner.hpp"
+#include "core/icon_cache.hpp"
 #include "core/json.hpp"
 #include "core/lock_scanner.hpp"
 #include "core/port_scanner.hpp"
@@ -401,7 +402,22 @@ private:
 
     void worker_loop() {
         ProcessScanner scanner;
+        IconCache icon_cache;
         scanner.capture_snapshot(); // Prime CPU baseline immediately
+
+        auto collect_new_icons = [&](const JsonValue& list_arr) -> JsonValue {
+            JsonValue icons = JsonValue::make_object();
+            if (!list_arr.is_array()) return icons;
+            for (const auto& item : list_arr.as_array()) {
+                std::string p = item.get_string("exe_path");
+                if (p.empty()) continue;
+                const std::string& uri = icon_cache.get_or_extract(p);
+                if (!uri.empty() && icon_cache.mark_unsent(p)) {
+                    icons.set(ToLowerAscii(p), uri);
+                }
+            }
+            return icons;
+        };
 
         for (;;) {
             std::string raw;
@@ -420,6 +436,7 @@ private:
             const std::string action = req.get_string("action");
 
             if (action == "init") {
+                icon_cache.reset_sent();
                 JsonValue msg = JsonValue::make_object();
                 msg.set("type", "init");
                 msg.set("version", kProcRayVersion);
@@ -430,36 +447,64 @@ private:
 
                 auto snap = scanner.capture_snapshot();
                 auto listen_ports = PortScanner::scan(0, true);
+                JsonValue snap_json = ProcessScanner::snapshot_to_json(snap, 160, "", "cpu");
+                JsonValue new_icons = snap_json.find("processes")
+                                          ? collect_new_icons(*snap_json.find("processes"))
+                                          : JsonValue::make_object();
                 JsonValue snap_msg = JsonValue::make_object();
                 snap_msg.set("type", "snapshot");
-                snap_msg.set("data", ProcessScanner::snapshot_to_json(snap, 160, "", "cpu"));
+                snap_msg.set("data", std::move(snap_json));
                 snap_msg.set("listening_ports", static_cast<uint64_t>(listen_ports.size()));
+                if (!new_icons.as_object().empty()) {
+                    snap_msg.set("icons", std::move(new_icons));
+                }
                 enqueue_outbound(snap_msg.dump());
             } else if (action == "snapshot") {
                 std::string filter = req.get_string("filter");
                 std::string sort_by = req.get_string("sort_by", "cpu");
                 auto snap = scanner.capture_snapshot();
                 auto listen_ports = PortScanner::scan(0, true);
+                JsonValue snap_json = ProcessScanner::snapshot_to_json(snap, 160, filter, sort_by);
+                JsonValue new_icons = snap_json.find("processes")
+                                          ? collect_new_icons(*snap_json.find("processes"))
+                                          : JsonValue::make_object();
                 JsonValue msg = JsonValue::make_object();
                 msg.set("type", "snapshot");
-                msg.set("data", ProcessScanner::snapshot_to_json(snap, 160, filter, sort_by));
+                msg.set("data", std::move(snap_json));
                 msg.set("listening_ports", static_cast<uint64_t>(listen_ports.size()));
+                if (!new_icons.as_object().empty()) {
+                    msg.set("icons", std::move(new_icons));
+                }
                 enqueue_outbound(msg.dump());
             } else if (action == "ports") {
                 int64_t port_i = req.get_int("port", 0);
                 uint16_t port = (port_i > 0 && port_i <= 65535) ? static_cast<uint16_t>(port_i) : 0;
                 bool listen_only = req.get_bool("listening_only", false);
                 auto entries = PortScanner::scan(port, listen_only);
+                JsonValue pjson = PortScanner::to_json(entries);
+                JsonValue new_icons = pjson.find("ports")
+                                          ? collect_new_icons(*pjson.find("ports"))
+                                          : JsonValue::make_object();
                 JsonValue msg = JsonValue::make_object();
                 msg.set("type", "ports");
-                msg.set("data", PortScanner::to_json(entries));
+                msg.set("data", std::move(pjson));
+                if (!new_icons.as_object().empty()) {
+                    msg.set("icons", std::move(new_icons));
+                }
                 enqueue_outbound(msg.dump());
             } else if (action == "locks") {
                 std::wstring path = Utf8ToWide(req.get_string("path"));
                 auto res = LockScanner::scan(path);
+                JsonValue ljson = LockScanner::to_json(res);
+                JsonValue new_icons = ljson.find("holders")
+                                          ? collect_new_icons(*ljson.find("holders"))
+                                          : JsonValue::make_object();
                 JsonValue msg = JsonValue::make_object();
                 msg.set("type", "locks");
-                msg.set("data", LockScanner::to_json(res));
+                msg.set("data", std::move(ljson));
+                if (!new_icons.as_object().empty()) {
+                    msg.set("icons", std::move(new_icons));
+                }
                 enqueue_outbound(msg.dump());
             } else if (action == "inspect") {
                 DWORD pid = static_cast<DWORD>(std::max<int64_t>(0, req.get_int("pid", 0)));
@@ -497,6 +542,22 @@ private:
         if (!ParseJson(raw_json, req, err) || !req.is_object()) return;
 
         const std::string action = req.get_string("action");
+        if (action == "elevate") {
+            if (IsProcessElevated()) return;
+            std::wstring self = GetSelfExePath();
+            auto res = reinterpret_cast<intptr_t>(
+                ShellExecuteW(hwnd_, L"runas", self.c_str(), nullptr, nullptr, SW_SHOWNORMAL));
+            if (res > 32) {
+                PostMessageW(hwnd_, WM_CLOSE, 0, 0);
+            } else {
+                JsonValue msg = JsonValue::make_object();
+                msg.set("type", "toast");
+                msg.set("ok", false);
+                msg.set("message", "Administrator elevation was cancelled.");
+                post_json_to_ui(msg.dump());
+            }
+            return;
+        }
         if (action == "pick_file" || action == "pick_folder") {
             std::wstring picked = ShowNativePicker(hwnd_, action == "pick_folder");
             if (!picked.empty()) {

@@ -85,7 +85,7 @@ std::string FormatBytes(uint64_t bytes) {
 
 void PrintHelp(const ConsoleWriter& out) {
     out.writeln(
-        "ProcRay v1.0.0 — Zero-bloat Windows process, file-lock & port X-ray (ring3labs)\n"
+        "ProcRay v1.0.1 — Zero-bloat Windows process, file-lock & port X-ray (ring3labs)\n"
         "\n"
         "Usage:\n"
         "  procray                                Launch interactive native GUI\n"

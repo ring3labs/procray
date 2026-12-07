@@ -25,8 +25,8 @@
 * **Built for weak PCs and heavy workloads:** One static **~570 KB** C++20 executable (`/MT` + `WebView2LoaderStatic.lib`) with **zero external DLLs**, zero Python/Node runtime, and zero 200 MB Electron overhead. Polling pauses automatically when minimized (`0.0%` background CPU).
 * **Instant File & Folder Unlocker:** Uses the official Windows **Restart Manager API** (`RmGetList`) combined with running executable & loaded DLL prefix scanning — drop any locked file or stuck `build/` folder to find and release every holding process in milliseconds.
 * **Port & Socket Radar (IPv4 + IPv6):** Queries `GetExtendedTcpTable` and `GetExtendedUdpTable` across TCP/UDP to see who owns port `3000`, `5432`, or `8080`, with 1-click **Free Port**.
-* **Process & Freeze X-Ray:** Live CPU %, real Private RAM, Disk I/O B/s, automatic hung GUI detection (`IsHungAppWindow`), and a slide-out **Deep X-Ray Drawer** listing full paths, open ports, and loaded `.dll` modules.
-* **Safety First:** Built-in critical Windows process guard blocks accidental termination of `System` (PID 4), `csrss.exe`, `lsass.exe`, `services.exe`, `dwm.exe`, and `wininit.exe`.
+* **Process & Freeze X-Ray:** Native `.exe` app icons (cached via Windows WIC), live CPU %, real Private RAM, Disk I/O B/s, automatic hung GUI detection (`IsHungAppWindow`), Privacy Mode path masking, and a slide-out **Deep X-Ray Drawer** listing full paths, open ports, and loaded `.dll` modules.
+* **Safety First:** Built-in critical Windows process guard blocks accidental termination of `System` (PID 4), `csrss.exe`, `lsass.exe`, `services.exe`, `dwm.exe`, and `wininit.exe`, paired with **2-click inline `Confirm?`** buttons and 1-click **Run as Admin** elevation.
 * **Native AI Agent MCP Server (`--mcp`):** Plug the exact same `.exe` directly into **Claude Code, Cursor, Antigravity, or Windsurf** so your coding agent can diagnose stuck ports, locked build folders, and runaway memory leaks itself.
 
 ---
@@ -99,9 +99,18 @@ python tests\verify_procray.py
 
 Verifies real live process telemetry, bound TCP socket ownership, exclusive file & directory locking + unlocking, critical PID 4 termination protection, JSON-RPC 2.0 MCP stdio protocol, and live WebView2 rendering.
 
+### Security, Checksums & Windows SmartScreen
+
+* **Unsigned Open-Source Binary:** Like most independent open-source Windows binaries, `procray.exe` does not carry a paid EV code-signing certificate. On first launch, Windows SmartScreen may show *"Windows protected your PC"* — click **More info → Run anyway**, or build locally from source in 15 seconds using `.\build.ps1`.
+* **Reproducible GitHub Actions Releases:** Every official `procray.exe` and `SHA256SUMS.txt` in [Releases](https://github.com/ring3labs/procray/releases) is built directly from public source on GitHub-hosted `windows-latest` runners. Verify locally with:
+  ```powershell
+  Get-FileHash .\procray.exe -Algorithm SHA256
+  ```
+* **Pure User-Mode (`Ring 3`):** No kernel drivers (`.sys`), no telemetry, and no network calls.
+
 ---
 
 <p align="center">
   <img src="assets/ring3labs-logo.png" alt="ring3labs" width="44" /><br/>
-  Built with care by <a href="https://github.com/ring3labs"><strong>ring3labs</strong></a> · MIT License
+  Built with care by <a href="https://github.com/ring3labs"><strong>ring3labs</strong></a> · <a href="https://ring3labs.dev">ring3labs.dev</a> · MIT License
 </p>
