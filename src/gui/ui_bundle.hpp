@@ -595,7 +595,6 @@ pre.code {
     <div class="top-controls">
       <button type="button" class="badge elevate-btn" id="privBadge" data-i18n="run_as_admin">Run as Admin ↑</button>
       <span class="badge hung" id="hungBadge" style="display:none">0 FROZEN</span>
-      <button class="btn sm" id="btnHideTray" data-i18n="tray_btn">↓ Tray</button>
       <button class="btn sm" id="btnPrivacy" data-i18n="privacy_btn">Privacy</button>
       <div class="cadence" id="topCadence">
         <button data-ms="1000">1s</button>
@@ -1203,7 +1202,6 @@ procray --mcp</pre>
       run_as_admin: 'Run as Admin ↑', admin: 'ADMIN', standard_user: 'Standard',
       elevated_title: 'Running with Administrator privileges',
       elevate_title: 'Click to restart ProcRay as Administrator',
-      tray_btn: '↓ Tray', tray_title: 'Hide ProcRay to Windows System Tray (0% background CPU)',
       privacy_btn: 'Privacy', privacy_title: 'Mask Windows username in file paths',
       pause: 'Pause', kpi_cpu: 'CPU Load', kpi_ram: 'Physical RAM', kpi_procs: 'Processes',
       kpi_ports: 'Listening Ports', kpi_ports_sub: 'Click to open Port Radar →',
@@ -1333,7 +1331,6 @@ procray --mcp</pre>
       run_as_admin: 'От имени Админа ↑', admin: 'АДМИН', standard_user: 'Обычный',
       elevated_title: 'Запущено с правами администратора',
       elevate_title: 'Перезапустить ProcRay от имени администратора',
-      tray_btn: '↓ В трей', tray_title: 'Свернуть ProcRay в системный трей (0% нагрузки на ЦП)',
       privacy_btn: 'Приватность', privacy_title: 'Скрыть имя пользователя Windows в путях',
       pause: 'Пауза', kpi_cpu: 'Нагрузка ЦП', kpi_ram: 'Оперативная память', kpi_procs: 'Процессы',
       kpi_ports: 'Открытые порты', kpi_ports_sub: 'Открыть Радар портов →',
@@ -1461,7 +1458,7 @@ procray --mcp</pre>
   Object.assign(I18N, {
     uk: {
       run_as_admin: 'Від імені Адміна ↑', admin: 'АДМІН', standard_user: 'Звичайний',
-      tray_btn: '↓ У трей', privacy_btn: 'Приватність', pause: 'Пауза',
+      privacy_btn: 'Приватність', pause: 'Пауза',
       kpi_cpu: 'Навантаження ЦП', kpi_ram: 'Оперативна памʼять', kpi_procs: 'Процеси',
       kpi_ports: 'Відкриті порти', kpi_ports_sub: 'Відкрити Радар портів →',
       logical_cores: '{n} логіч. ядер', all_responsive: 'Усі вікна відповідають',
@@ -1497,7 +1494,7 @@ procray --mcp</pre>
     },
     de: {
       run_as_admin: 'Als Admin ↑', admin: 'ADMIN', standard_user: 'Standard',
-      tray_btn: '↓ Tray', privacy_btn: 'Privat', pause: 'Pause',
+      privacy_btn: 'Privat', pause: 'Pause',
       kpi_cpu: 'CPU-Last', kpi_ram: 'Arbeitsspeicher', kpi_procs: 'Prozesse',
       kpi_ports: 'Offene Ports', kpi_ports_sub: 'Port-Radar öffnen →',
       logical_cores: '{n} logische Kerne', all_responsive: 'Alle Fenster reagieren',
@@ -1532,7 +1529,7 @@ procray --mcp</pre>
     },
     es: {
       run_as_admin: 'Modo Admin ↑', admin: 'ADMIN', standard_user: 'Estándar',
-      tray_btn: '↓ Bandeja', privacy_btn: 'Privacidad', pause: 'Pausa',
+      privacy_btn: 'Privacidad', pause: 'Pausa',
       kpi_cpu: 'Carga CPU', kpi_ram: 'RAM Física', kpi_procs: 'Procesos',
       kpi_ports: 'Puertos en escucha', kpi_ports_sub: 'Abrir Radar de puertos →',
       logical_cores: '{n} núcleos lógicos', all_responsive: 'Todas las ventanas responden',
@@ -1566,7 +1563,7 @@ procray --mcp</pre>
     },
     zh: {
       run_as_admin: '管理员运行 ↑', admin: '管理员', standard_user: '标准用户',
-      tray_btn: '↓ 托盘', privacy_btn: '隐私', pause: '暂停',
+      privacy_btn: '隐私', pause: '暂停',
       kpi_cpu: 'CPU 负载', kpi_ram: '物理内存', kpi_procs: '进程数',
       kpi_ports: '监听端口', kpi_ports_sub: '点击打开端口雷达 →',
       logical_cores: '{n} 逻辑核心', all_responsive: '所有窗口响应正常',
@@ -1778,7 +1775,6 @@ procray --mcp</pre>
       const key = el.dataset.i18n;
       if (key) el.textContent = t(key);
     });
-    $('btnHideTray').title = t('tray_title');
     $('btnPrivacy').title = t('privacy_title');
     $('lockPathInput').placeholder = t('lock_ph');
     updateSearchPlaceholder();
@@ -2296,7 +2292,6 @@ procray --mcp</pre>
 
   $('privBadge').addEventListener('click', () => { if (!state.isElevated) send({ action: 'elevate' }); });
   $('btnSettingsElevate').addEventListener('click', () => { if (!state.isElevated) send({ action: 'elevate' }); });
-  $('btnHideTray').addEventListener('click', () => send({ action: 'hide_to_tray' }));
   $('btnWinMin').addEventListener('click', () => send({ action: 'win_minimize' }));
   $('btnWinMax').addEventListener('click', () => send({ action: 'win_toggle_maximize' }));
   $('btnWinClose').addEventListener('click', () => send({ action: 'win_close' }));
