@@ -5,6 +5,8 @@
 #include "core/lock_scanner.hpp"
 #include "core/port_scanner.hpp"
 #include "core/process_scanner.hpp"
+#include "core/settings.hpp"
+#include "core/updater.hpp"
 #include "gui/ui_bundle.hpp"
 #include "resource.h"
 
@@ -12,11 +14,15 @@
 #include <shlobj.h>
 #include <shlwapi.h>
 #include <shobjidl.h>
+#include <windowsx.h>
 #include <WebView2.h>
 
+#include <algorithm>
 #include <atomic>
 #include <condition_variable>
+#include <cwchar>
 #include <functional>
+#include <memory>
 #include <mutex>
 #include <queue>
 #include <string>
@@ -31,13 +37,105 @@ namespace {
 constexpr UINT WM_APP_IPC_FLUSH = WM_APP + 1;
 constexpr UINT WM_APP_TRAY = WM_APP + 2;
 constexpr UINT WM_APP_SHOW_WINDOW = WM_APP + 3;
+constexpr UINT WM_APP_AUTO_INSTALL_READY = WM_APP + 4;
 constexpr UINT_PTR IDT_CAPTURE_PREVIEW = 9001;
+constexpr UINT_PTR IDT_AUTO_UPDATE_CHECK = 9002;
+constexpr UINT_PTR IDT_PERIODIC_UPDATE_CHECK = 9003;
 constexpr DWORD kDwmUseImmersiveDarkMode = 20;
+constexpr DWORD kDwmUseImmersiveDarkModeLegacy = 19;
+constexpr DWORD kDwmWindowCornerPreference = 33;
+constexpr DWORD kDwmBorderColor = 34;
+constexpr DWORD kDwmCornerRound = 2;
 
 constexpr UINT IDM_TRAY_OPEN = 40001;
 constexpr UINT IDM_TRAY_LOCKS = 40002;
 constexpr UINT IDM_TRAY_PORTS = 40003;
-constexpr UINT IDM_TRAY_QUIT = 40004;
+constexpr UINT IDM_TRAY_SETTINGS = 40004;
+constexpr UINT IDM_TRAY_QUIT = 40005;
+
+struct NativeStrings {
+    const wchar_t* window_title;
+    const wchar_t* tray_open;
+    const wchar_t* tray_locks;
+    const wchar_t* tray_ports;
+    const wchar_t* tray_settings;
+    const wchar_t* tray_quit;
+    const wchar_t* pick_file_title;
+    const wchar_t* pick_folder_title;
+};
+
+NativeStrings GetNativeStrings(std::string_view lang) {
+    if (lang == "ru") {
+        return {
+            L"ProcRay — Монитор процессов, блокировок и портов",
+            L"Открыть ProcRay",
+            L"Разблокировка файлов",
+            L"Радар портов",
+            L"Настройки",
+            L"Выйти из ProcRay",
+            L"Выберите заблокированный файл",
+            L"Выберите заблокированную папку",
+        };
+    }
+    if (lang == "uk") {
+        return {
+            L"ProcRay — Монітор процесів, блокувань і портів",
+            L"Відкрити ProcRay",
+            L"Розблокування файлів",
+            L"Радар портів",
+            L"Налаштування",
+            L"Вийти з ProcRay",
+            L"Оберіть заблокований файл",
+            L"Оберіть заблоковану папку",
+        };
+    }
+    if (lang == "de") {
+        return {
+            L"ProcRay — Prozess-, Sperr- & Port-Analyse",
+            L"ProcRay öffnen",
+            L"Datei-Entsperrer",
+            L"Port-Radar",
+            L"Einstellungen",
+            L"ProcRay beenden",
+            L"Gesperrte Datei auswählen",
+            L"Gesperrten Ordner auswählen",
+        };
+    }
+    if (lang == "es") {
+        return {
+            L"ProcRay — Monitor de procesos, bloqueos y puertos",
+            L"Abrir ProcRay",
+            L"Desbloqueador de archivos",
+            L"Radar de puertos",
+            L"Configuración",
+            L"Salir de ProcRay",
+            L"Seleccionar archivo bloqueado",
+            L"Seleccionar carpeta bloqueada",
+        };
+    }
+    if (lang == "zh") {
+        return {
+            L"ProcRay — 进程、文件锁与端口透视",
+            L"打开 ProcRay",
+            L"文件解锁器",
+            L"端口雷达",
+            L"设置",
+            L"退出 ProcRay",
+            L"选择要检查的锁定文件",
+            L"选择要检查的锁定文件夹",
+        };
+    }
+    return {
+        L"ProcRay — Process, Lock & Port X-Ray",
+        L"Open ProcRay",
+        L"File Unlocker",
+        L"Port Radar",
+        L"Settings",
+        L"Quit ProcRay",
+        L"Select locked file to inspect",
+        L"Select locked folder to inspect",
+    };
+}
 
 template <typename Interface>
 class ComBase : public Interface {
@@ -136,22 +234,12 @@ private:
 };
 
 std::wstring GetWebViewDataDir() {
-    wchar_t buf[MAX_PATH]{};
-    DWORD len = GetEnvironmentVariableW(L"LOCALAPPDATA", buf, _countof(buf));
-    std::wstring base;
-    if (len > 0 && len < _countof(buf)) {
-        base.assign(buf, len);
-    } else {
-        DWORD tlen = GetTempPathW(_countof(buf), buf);
-        base.assign(buf, tlen);
-    }
-    if (!base.empty() && base.back() != L'\\') base.push_back(L'\\');
-    std::wstring dir = base + L"ProcRay\\WebView2";
+    std::wstring dir = GetAppDataDir() + L"\\WebView2";
     SHCreateDirectoryExW(nullptr, dir.c_str(), nullptr);
     return dir;
 }
 
-std::wstring ShowNativePicker(HWND owner, bool pick_folder) {
+std::wstring ShowNativePicker(HWND owner, bool pick_folder, const wchar_t* title) {
     IFileOpenDialog* dlg = nullptr;
     HRESULT hr = CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER,
                                   IID_PPV_ARGS(&dlg));
@@ -167,7 +255,9 @@ std::wstring ShowNativePicker(HWND owner, bool pick_folder) {
         }
         dlg->SetOptions(opts);
     }
-    dlg->SetTitle(pick_folder ? L"Select locked folder to inspect" : L"Select locked file to inspect");
+    if (title && *title) {
+        dlg->SetTitle(title);
+    }
 
     std::wstring result;
     if (SUCCEEDED(dlg->Show(owner))) {
@@ -185,11 +275,58 @@ std::wstring ShowNativePicker(HWND owner, bool pick_folder) {
     return result;
 }
 
+bool IsAllowedExternalUrl(std::string_view url) {
+    return url.rfind("https://github.com/ring3labs/", 0) == 0 ||
+           url == "https://github.com/ring3labs" ||
+           url == "https://ring3labs.dev" ||
+           url.rfind("https://ring3labs.dev/", 0) == 0;
+}
+
+// Shared lifetime-safe bridge for detached updater threads so window teardown can never UAF
+struct UiBridge {
+    std::mutex mtx;
+    HWND hwnd = nullptr;
+    bool alive = true;
+    std::queue<std::string> outbound;
+
+    std::mutex update_mtx;
+    bool update_busy = false;
+    UpdateCheckResult last_check{};
+    std::wstring staged_update_path;
+
+    void enqueue_outbound(std::string json_utf8) {
+        HWND target = nullptr;
+        {
+            std::lock_guard<std::mutex> lk(mtx);
+            if (!alive || !hwnd) return;
+            outbound.push(std::move(json_utf8));
+            target = hwnd;
+        }
+        PostMessageW(target, WM_APP_IPC_FLUSH, 0, 0);
+    }
+
+    void post_auto_install_ready() {
+        HWND target = nullptr;
+        {
+            std::lock_guard<std::mutex> lk(mtx);
+            if (!alive || !hwnd) return;
+            target = hwnd;
+        }
+        PostMessageW(target, WM_APP_AUTO_INSTALL_READY, 0, 0);
+    }
+};
+
 class MainWindow {
 public:
-    explicit MainWindow(const GuiLaunchOptions& opts) : opts_(opts) {}
+    explicit MainWindow(const GuiLaunchOptions& opts)
+        : opts_(opts), bridge_(std::make_shared<UiBridge>()) {}
 
     ~MainWindow() {
+        {
+            std::lock_guard<std::mutex> lk(bridge_->mtx);
+            bridge_->alive = false;
+            bridge_->hwnd = nullptr;
+        }
         remove_tray_icon();
         stop_worker();
         if (webview_) {
@@ -213,20 +350,32 @@ public:
 
     int run(HINSTANCE hinst) {
         const bool interactive = opts_.capture_preview_path.empty();
-        UniqueHandle single_instance_mutex;
         if (interactive) {
-            single_instance_mutex.reset(
+            single_instance_mutex_.reset(
                 CreateMutexW(nullptr, FALSE, L"Local\\Ring3Labs_ProcRay_SingleInstance"));
-            if (single_instance_mutex && GetLastError() == ERROR_ALREADY_EXISTS) {
-                if (HWND existing = FindWindowW(L"ProcRayMainWindowClass", nullptr)) {
-                    PostMessageW(existing, WM_APP_SHOW_WINDOW, 0, 0);
-                    return 0;
+            if (single_instance_mutex_ && GetLastError() == ERROR_ALREADY_EXISTS) {
+                if (!opts_.start_minimized) {
+                    if (HWND existing = FindWindowW(L"ProcRayMainWindowClass", nullptr)) {
+                        PostMessageW(existing, WM_APP_SHOW_WINDOW, 0, 0);
+                    }
                 }
+                return 0;
             }
+            settings_ = LoadSettingsFromDisk(true);
+        } else {
+            settings_ = DefaultSettings();
+            settings_.privacy_mode = true;
+            settings_.auto_check_updates = false;
+            settings_.theme = opts_.override_theme.empty() ? "dark" : opts_.override_theme;
+            settings_.language = opts_.override_lang.empty() ? "en" : opts_.override_lang;
+            SanitizeSettings(settings_);
         }
 
+        const bool is_dark = ResolveEffectiveTheme(settings_.theme) == "dark";
+        const NativeStrings strings = GetNativeStrings(ResolveEffectiveLanguage(settings_.language));
+
         taskbar_created_msg_ = RegisterWindowMessageW(L"TaskbarCreated");
-        bg_brush_ = CreateSolidBrush(RGB(9, 9, 11));
+        bg_brush_ = CreateSolidBrush(is_dark ? RGB(11, 11, 14) : RGB(255, 255, 255));
         tray_icon_ = static_cast<HICON>(LoadImageW(
             hinst, MAKEINTRESOURCEW(IDI_APPICON), IMAGE_ICON,
             GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), LR_DEFAULTCOLOR));
@@ -243,33 +392,77 @@ public:
         wc.lpszClassName = L"ProcRayMainWindowClass";
         RegisterClassExW(&wc);
 
-        const int init_w = interactive ? 1240 : 1280;
-        const int init_h = 800;
-
+        int init_w = interactive ? 1240 : 1280;
+        int init_h = 800;
         int screen_w = GetSystemMetrics(SM_CXSCREEN);
         int screen_h = GetSystemMetrics(SM_CYSCREEN);
         int pos_x = std::max(40, (screen_w - init_w) / 2);
         int pos_y = std::max(30, (screen_h - init_h) / 2);
+        bool start_maximized = false;
 
+        if (interactive && settings_.remember_window_bounds && settings_.has_window_bounds) {
+            RECT saved{settings_.window_x, settings_.window_y,
+                       settings_.window_x + settings_.window_w,
+                       settings_.window_y + settings_.window_h};
+            HMONITOR mon = MonitorFromRect(&saved, MONITOR_DEFAULTTONULL);
+            if (mon) {
+                MONITORINFO mi{};
+                mi.cbSize = sizeof(mi);
+                if (GetMonitorInfoW(mon, &mi)) {
+                    const RECT& wa = mi.rcWork;
+                    init_w = std::clamp(settings_.window_w, 900, static_cast<int>(wa.right - wa.left));
+                    init_h = std::clamp(settings_.window_h, 580, static_cast<int>(wa.bottom - wa.top));
+                    pos_x = std::clamp(settings_.window_x, static_cast<int>(wa.left),
+                                       static_cast<int>(wa.right - init_w));
+                    pos_y = std::clamp(settings_.window_y, static_cast<int>(wa.top),
+                                       static_cast<int>(wa.bottom - init_h));
+                    start_maximized = settings_.window_maximized;
+                }
+            }
+        }
+
+        const DWORD ex_style = (interactive && settings_.always_on_top) ? WS_EX_TOPMOST : 0;
         hwnd_ = CreateWindowExW(
-            0, wc.lpszClassName, L"ProcRay — Process, Lock & Port X-Ray",
+            ex_style, wc.lpszClassName, strings.window_title,
             WS_OVERLAPPEDWINDOW, pos_x, pos_y, init_w, init_h,
             nullptr, nullptr, hinst, this);
         if (!hwnd_) return 1;
 
-        BOOL dark = TRUE;
-        DwmSetWindowAttribute(hwnd_, kDwmUseImmersiveDarkMode, &dark, sizeof(dark));
+        {
+            std::lock_guard<std::mutex> lk(bridge_->mtx);
+            bridge_->hwnd = hwnd_;
+        }
+
+        apply_native_theme();
         DragAcceptFiles(hwnd_, TRUE);
 
-        if (interactive) {
+        const bool launch_hidden = interactive && opts_.start_minimized;
+        if (interactive && (settings_.show_tray_icon || launch_hidden)) {
             add_tray_icon();
         }
 
         start_worker();
-        ShowWindow(hwnd_, interactive ? SW_SHOW : SW_SHOWNOACTIVATE);
-        UpdateWindow(hwnd_);
+
+        if (launch_hidden) {
+            hidden_in_tray_ = true;
+            ShowWindow(hwnd_, SW_HIDE);
+        } else if (!interactive) {
+            ShowWindow(hwnd_, SW_SHOWNOACTIVATE);
+            UpdateWindow(hwnd_);
+        } else {
+            ShowWindow(hwnd_, start_maximized ? SW_SHOWMAXIMIZED : SW_SHOW);
+            UpdateWindow(hwnd_);
+        }
 
         init_webview();
+
+        if (interactive) {
+            if (settings_.auto_check_updates) {
+                SetTimer(hwnd_, IDT_AUTO_UPDATE_CHECK, 4500, nullptr);
+            }
+            // Periodic 12-hour update check while ProcRay lives in tray
+            SetTimer(hwnd_, IDT_PERIODIC_UPDATE_CHECK, 12 * 60 * 60 * 1000, nullptr);
+        }
 
         MSG msg{};
         while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
@@ -284,26 +477,36 @@ public:
 
 private:
     GuiLaunchOptions opts_;
+    std::shared_ptr<UiBridge> bridge_;
+    UniqueHandle single_instance_mutex_;
+
+    std::mutex settings_mtx_;
+    AppSettings settings_{};
+
     HWND hwnd_ = nullptr;
     HBRUSH bg_brush_ = nullptr;
     HICON tray_icon_ = nullptr;
     NOTIFYICONDATAW nid_{};
     bool tray_added_ = false;
+    bool hidden_in_tray_ = false;
     bool really_quit_ = false;
+    bool native_nc_drag_ = false;
     UINT taskbar_created_msg_ = 0;
     ICoreWebView2Controller* controller_ = nullptr;
     ICoreWebView2* webview_ = nullptr;
     int exit_code_ = 0;
 
-    // Background worker queue
+    // Background telemetry worker queue
     std::thread worker_;
     std::mutex in_mtx_;
     std::condition_variable in_cv_;
     std::queue<std::string> inbound_;
     bool stop_ = false;
 
-    std::mutex out_mtx_;
-    std::queue<std::string> outbound_;
+    AppSettings copy_settings() {
+        std::lock_guard<std::mutex> lk(settings_mtx_);
+        return settings_;
+    }
 
     static LRESULT CALLBACK StaticWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         MainWindow* self = nullptr;
@@ -321,22 +524,107 @@ private:
         return DefWindowProcW(hwnd, msg, wp, lp);
     }
 
+    UINT get_dpi() const {
+        if (!hwnd_) return 96;
+        UINT dpi = GetDpiForWindow(hwnd_);
+        return dpi ? dpi : 96;
+    }
+
     LRESULT wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         if (taskbar_created_msg_ != 0 && msg == taskbar_created_msg_ &&
             opts_.capture_preview_path.empty()) {
             tray_added_ = false;
-            add_tray_icon();
+            AppSettings s = copy_settings();
+            if (s.show_tray_icon || hidden_in_tray_) {
+                add_tray_icon();
+            }
             return 0;
         }
 
         switch (msg) {
+            case WM_NCCALCSIZE: {
+                if (wp == TRUE) {
+                    auto* ncp = reinterpret_cast<NCCALCSIZE_PARAMS*>(lp);
+                    const UINT dpi = get_dpi();
+                    const int frame_x = GetSystemMetricsForDpi(SM_CXFRAME, dpi) +
+                                        GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
+                    const int frame_y = GetSystemMetricsForDpi(SM_CYFRAME, dpi) +
+                                        GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
+                    if (IsZoomed(hwnd)) {
+                        ncp->rgrc[0].left += frame_x;
+                        ncp->rgrc[0].right -= frame_x;
+                        ncp->rgrc[0].top += frame_y;
+                        ncp->rgrc[0].bottom -= frame_y;
+                    } else {
+                        ncp->rgrc[0].left += frame_x;
+                        ncp->rgrc[0].right -= frame_x;
+                        ncp->rgrc[0].bottom -= frame_y;
+                    }
+                    return 0;
+                }
+                break;
+            }
+
+            case WM_NCHITTEST: {
+                LRESULT def_hit = DefWindowProcW(hwnd, msg, wp, lp);
+                if (def_hit != HTCLIENT) {
+                    return def_hit;
+                }
+                POINT pt{GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
+                ScreenToClient(hwnd, &pt);
+                RECT rc{};
+                GetClientRect(hwnd, &rc);
+                const UINT dpi = get_dpi();
+                const int top_border = MulDiv(5, static_cast<int>(dpi), 96);
+                const int corner_w = MulDiv(10, static_cast<int>(dpi), 96);
+                const int caption_h = MulDiv(46, static_cast<int>(dpi), 96);
+
+                if (!IsZoomed(hwnd) && pt.y >= 0 && pt.y < top_border) {
+                    if (pt.x < corner_w) return HTTOPLEFT;
+                    if (pt.x >= rc.right - corner_w) return HTTOPRIGHT;
+                    return HTTOP;
+                }
+                if (pt.y >= 0 && pt.y < caption_h) {
+                    return HTCAPTION;
+                }
+                return HTCLIENT;
+            }
+
+            case WM_ACTIVATE: {
+                if (webview_) {
+                    JsonValue st = JsonValue::make_object();
+                    st.set("type", "window_focus");
+                    st.set("focused", LOWORD(wp) != WA_INACTIVE);
+                    post_json_to_ui(st.dump());
+                }
+                break;
+            }
+
             case WM_SIZE:
                 resize_webview();
                 if (webview_) {
                     JsonValue st = JsonValue::make_object();
                     st.set("type", "window_state");
-                    st.set("minimized", wp == SIZE_MINIMIZED);
+                    st.set("minimized", wp == SIZE_MINIMIZED || hidden_in_tray_);
+                    st.set("maximized", wp == SIZE_MAXIMIZED);
                     post_json_to_ui(st.dump());
+                }
+                return 0;
+
+            case WM_SYSCOMMAND:
+                if ((wp & 0xFFF0) == SC_MINIMIZE && opts_.capture_preview_path.empty()) {
+                    AppSettings s = copy_settings();
+                    if (s.minimize_to_tray) {
+                        hide_to_tray();
+                        return 0;
+                    }
+                }
+                break;
+
+            case WM_SETTINGCHANGE:
+                if (lp != 0 && _wcsicmp(reinterpret_cast<LPCWSTR>(lp), L"ImmersiveColorSet") == 0) {
+                    apply_native_theme();
+                    push_settings_to_ui();
                 }
                 return 0;
 
@@ -374,6 +662,10 @@ private:
                 restore_from_tray();
                 return 0;
 
+            case WM_APP_AUTO_INSTALL_READY:
+                apply_staged_update();
+                return 0;
+
             case WM_APP_TRAY:
                 if (lp == WM_LBUTTONUP || lp == WM_LBUTTONDBLCLK) {
                     restore_from_tray();
@@ -393,22 +685,31 @@ private:
                     case IDM_TRAY_PORTS:
                         restore_from_tray("ports");
                         return 0;
+                    case IDM_TRAY_SETTINGS:
+                        restore_from_tray("settings");
+                        return 0;
                     case IDM_TRAY_QUIT:
+                        save_window_placement();
                         really_quit_ = true;
                         DestroyWindow(hwnd);
                         return 0;
                 }
                 break;
 
-            case WM_CLOSE:
-                if (tray_added_ && !really_quit_ && opts_.capture_preview_path.empty()) {
+            case WM_CLOSE: {
+                AppSettings s = copy_settings();
+                if (s.close_to_tray && !really_quit_ && opts_.capture_preview_path.empty()) {
+                    save_window_placement();
                     hide_to_tray();
                     return 0;
                 }
+                save_window_placement();
                 DestroyWindow(hwnd);
                 return 0;
+            }
 
             case WM_QUERYENDSESSION:
+                save_window_placement();
                 really_quit_ = true;
                 return TRUE;
 
@@ -418,9 +719,27 @@ private:
                     capture_preview_and_close();
                     return 0;
                 }
+                if (wp == IDT_AUTO_UPDATE_CHECK) {
+                    KillTimer(hwnd, IDT_AUTO_UPDATE_CHECK);
+                    AppSettings s = copy_settings();
+                    if (s.auto_check_updates && opts_.capture_preview_path.empty()) {
+                        start_update_check(false);
+                    }
+                    return 0;
+                }
+                if (wp == IDT_PERIODIC_UPDATE_CHECK) {
+                    AppSettings s = copy_settings();
+                    if (s.auto_check_updates && opts_.capture_preview_path.empty()) {
+                        start_update_check(false);
+                    }
+                    return 0;
+                }
                 break;
 
             case WM_DESTROY:
+                KillTimer(hwnd, IDT_CAPTURE_PREVIEW);
+                KillTimer(hwnd, IDT_AUTO_UPDATE_CHECK);
+                KillTimer(hwnd, IDT_PERIODIC_UPDATE_CHECK);
                 remove_tray_icon();
                 PostQuitMessage(0);
                 return 0;
@@ -428,8 +747,103 @@ private:
         return DefWindowProcW(hwnd, msg, wp, lp);
     }
 
+    void apply_native_theme() {
+        if (!hwnd_) return;
+        const AppSettings s = copy_settings();
+        const bool is_dark = ResolveEffectiveTheme(s.theme) == "dark";
+        BOOL dark = is_dark ? TRUE : FALSE;
+        if (FAILED(DwmSetWindowAttribute(hwnd_, kDwmUseImmersiveDarkMode, &dark, sizeof(dark)))) {
+            DwmSetWindowAttribute(hwnd_, kDwmUseImmersiveDarkModeLegacy, &dark, sizeof(dark));
+        }
+
+        // Preserve Windows 11 native rounded corners, crisp matched border, and drop shadow
+        DWORD corner = kDwmCornerRound;
+        DwmSetWindowAttribute(hwnd_, kDwmWindowCornerPreference, &corner, sizeof(corner));
+        COLORREF border_col = is_dark ? RGB(46, 46, 56) : RGB(203, 208, 220);
+        DwmSetWindowAttribute(hwnd_, kDwmBorderColor, &border_col, sizeof(border_col));
+        MARGINS margins{0, 0, 1, 0};
+        DwmExtendFrameIntoClientArea(hwnd_, &margins);
+
+        HBRUSH new_brush = CreateSolidBrush(is_dark ? RGB(11, 11, 14) : RGB(255, 255, 255));
+        if (new_brush) {
+            SetClassLongPtrW(hwnd_, GCLP_HBRBACKGROUND, reinterpret_cast<LONG_PTR>(new_brush));
+            if (bg_brush_) DeleteObject(bg_brush_);
+            bg_brush_ = new_brush;
+        }
+
+        if (controller_) {
+            ICoreWebView2Controller2* ctrl2 = nullptr;
+            if (SUCCEEDED(controller_->QueryInterface(IID_PPV_ARGS(&ctrl2))) && ctrl2) {
+                COREWEBVIEW2_COLOR bg =
+                    is_dark ? COREWEBVIEW2_COLOR{255, 9, 9, 11}
+                            : COREWEBVIEW2_COLOR{255, 245, 246, 248};
+                ctrl2->put_DefaultBackgroundColor(bg);
+                ctrl2->Release();
+            }
+        }
+
+        SetWindowPos(hwnd_, nullptr, 0, 0, 0, 0,
+                     SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+    }
+
+    void apply_always_on_top() {
+        if (!hwnd_ || !opts_.capture_preview_path.empty()) return;
+        const AppSettings s = copy_settings();
+        SetWindowPos(hwnd_, s.always_on_top ? HWND_TOPMOST : HWND_NOTOPMOST,
+                     0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    }
+
+    void update_native_labels() {
+        if (!hwnd_) return;
+        const AppSettings s = copy_settings();
+        const NativeStrings str = GetNativeStrings(ResolveEffectiveLanguage(s.language));
+        SetWindowTextW(hwnd_, str.window_title);
+        if (tray_added_) {
+            wcscpy_s(nid_.szTip, str.window_title);
+            Shell_NotifyIconW(NIM_MODIFY, &nid_);
+        }
+    }
+
+    void sync_tray_icon() {
+        if (!opts_.capture_preview_path.empty()) return;
+        const AppSettings s = copy_settings();
+        if (s.show_tray_icon || hidden_in_tray_) {
+            if (!tray_added_) add_tray_icon();
+        } else {
+            if (tray_added_) remove_tray_icon();
+        }
+    }
+
+    void save_window_placement() {
+        if (!hwnd_ || !opts_.capture_preview_path.empty()) return;
+        WINDOWPLACEMENT wp{};
+        wp.length = sizeof(wp);
+        if (!GetWindowPlacement(hwnd_, &wp)) return;
+
+        AppSettings snapshot;
+        {
+            std::lock_guard<std::mutex> lk(settings_mtx_);
+            if (!settings_.remember_window_bounds) return;
+            const RECT& rc = wp.rcNormalPosition;
+            int w = rc.right - rc.left;
+            int h = rc.bottom - rc.top;
+            if (w >= 900 && h >= 580) {
+                settings_.has_window_bounds = true;
+                settings_.window_x = rc.left;
+                settings_.window_y = rc.top;
+                settings_.window_w = w;
+                settings_.window_h = h;
+                settings_.window_maximized = (wp.showCmd == SW_SHOWMAXIMIZED);
+            }
+            snapshot = settings_;
+        }
+        SaveSettingsToDisk(snapshot);
+    }
+
     void add_tray_icon() {
         if (!hwnd_ || tray_added_) return;
+        const AppSettings s = copy_settings();
+        const NativeStrings str = GetNativeStrings(ResolveEffectiveLanguage(s.language));
         nid_ = {};
         nid_.cbSize = sizeof(nid_);
         nid_.hWnd = hwnd_;
@@ -437,7 +851,7 @@ private:
         nid_.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
         nid_.uCallbackMessage = WM_APP_TRAY;
         nid_.hIcon = tray_icon_ ? tray_icon_ : LoadIconW(nullptr, IDI_APPLICATION);
-        wcscpy_s(nid_.szTip, L"ProcRay — Process, Lock & Port X-Ray");
+        wcscpy_s(nid_.szTip, str.window_title);
         tray_added_ = Shell_NotifyIconW(NIM_ADD, &nid_) != FALSE;
     }
 
@@ -449,8 +863,12 @@ private:
 
     void hide_to_tray() {
         if (!hwnd_) return;
+        hidden_in_tray_ = true;
         if (!tray_added_ && opts_.capture_preview_path.empty()) {
             add_tray_icon();
+        }
+        if (controller_) {
+            controller_->put_IsVisible(FALSE);
         }
         ShowWindow(hwnd_, SW_HIDE);
         if (webview_) {
@@ -465,6 +883,10 @@ private:
 
     void restore_from_tray(const char* target_tab = nullptr) {
         if (!hwnd_) return;
+        hidden_in_tray_ = false;
+        if (controller_) {
+            controller_->put_IsVisible(TRUE);
+        }
         if (IsIconic(hwnd_)) {
             ShowWindow(hwnd_, SW_RESTORE);
         } else {
@@ -472,10 +894,12 @@ private:
         }
         SetForegroundWindow(hwnd_);
         resize_webview();
+        sync_tray_icon();
         if (webview_) {
             JsonValue st = JsonValue::make_object();
             st.set("type", "window_state");
             st.set("minimized", false);
+            st.set("maximized", IsZoomed(hwnd_) != FALSE);
             post_json_to_ui(st.dump());
             if (target_tab && *target_tab) {
                 JsonValue tab_msg = JsonValue::make_object();
@@ -489,12 +913,15 @@ private:
     void show_tray_menu() {
         HMENU menu = CreatePopupMenu();
         if (!menu) return;
-        AppendMenuW(menu, MF_STRING, IDM_TRAY_OPEN, L"Open ProcRay");
+        const AppSettings s = copy_settings();
+        const NativeStrings str = GetNativeStrings(ResolveEffectiveLanguage(s.language));
+        AppendMenuW(menu, MF_STRING, IDM_TRAY_OPEN, str.tray_open);
         SetMenuDefaultItem(menu, IDM_TRAY_OPEN, FALSE);
-        AppendMenuW(menu, MF_STRING, IDM_TRAY_LOCKS, L"File Unlocker");
-        AppendMenuW(menu, MF_STRING, IDM_TRAY_PORTS, L"Port Radar");
+        AppendMenuW(menu, MF_STRING, IDM_TRAY_LOCKS, str.tray_locks);
+        AppendMenuW(menu, MF_STRING, IDM_TRAY_PORTS, str.tray_ports);
+        AppendMenuW(menu, MF_STRING, IDM_TRAY_SETTINGS, str.tray_settings);
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-        AppendMenuW(menu, MF_STRING, IDM_TRAY_QUIT, L"Quit ProcRay");
+        AppendMenuW(menu, MF_STRING, IDM_TRAY_QUIT, str.tray_quit);
 
         POINT pt{};
         GetCursorPos(&pt);
@@ -518,21 +945,20 @@ private:
         webview_->PostWebMessageAsJson(wide.c_str());
     }
 
-    void enqueue_outbound(std::string json_utf8) {
-        {
-            std::lock_guard<std::mutex> lk(out_mtx_);
-            outbound_.push(std::move(json_utf8));
-        }
-        if (hwnd_) {
-            PostMessageW(hwnd_, WM_APP_IPC_FLUSH, 0, 0);
-        }
+    void push_settings_to_ui() {
+        if (!webview_) return;
+        const AppSettings s = copy_settings();
+        JsonValue msg = JsonValue::make_object();
+        msg.set("type", "settings_state");
+        msg.set("settings", SettingsToJson(s, true));
+        post_json_to_ui(msg.dump());
     }
 
     void flush_outbound() {
         std::queue<std::string> batch;
         {
-            std::lock_guard<std::mutex> lk(out_mtx_);
-            std::swap(batch, outbound_);
+            std::lock_guard<std::mutex> lk(bridge_->mtx);
+            std::swap(batch, bridge_->outbound);
         }
         while (!batch.empty()) {
             post_json_to_ui(batch.front());
@@ -544,7 +970,6 @@ private:
         {
             std::lock_guard<std::mutex> lk(in_mtx_);
             if (inbound_.size() > 32) {
-                // Keep queue lean under heavy spam on weak PCs
                 inbound_.pop();
             }
             inbound_.push(std::move(req_utf8));
@@ -567,14 +992,239 @@ private:
         }
     }
 
+    void start_update_check(bool manual) {
+        {
+            std::lock_guard<std::mutex> lk(bridge_->update_mtx);
+            if (bridge_->update_busy) return;
+            bridge_->update_busy = true;
+        }
+
+        const bool auto_dl = copy_settings().auto_download_updates;
+        auto bridge = bridge_;
+        std::thread([bridge, manual, auto_dl]() {
+            {
+                JsonValue st = JsonValue::make_object();
+                st.set("type", "update_state");
+                st.set("status", "checking");
+                st.set("manual", manual);
+                bridge->enqueue_outbound(st.dump());
+            }
+
+            UpdateCheckResult res = CheckForUpdate(kProcRayVersion);
+            if (!res.ok) {
+                {
+                    std::lock_guard<std::mutex> lk(bridge->update_mtx);
+                    bridge->update_busy = false;
+                }
+                JsonValue st = JsonValue::make_object();
+                st.set("type", "update_state");
+                st.set("status", "error");
+                st.set("error", res.error);
+                st.set("manual", manual);
+                bridge->enqueue_outbound(st.dump());
+                return;
+            }
+
+            {
+                std::lock_guard<std::mutex> lk(bridge->update_mtx);
+                bridge->last_check = res;
+            }
+
+            if (!res.update_available) {
+                {
+                    std::lock_guard<std::mutex> lk(bridge->update_mtx);
+                    bridge->update_busy = false;
+                }
+                JsonValue st = JsonValue::make_object();
+                st.set("type", "update_state");
+                st.set("status", "up_to_date");
+                st.set("current_version", res.current_version);
+                st.set("latest_version", res.latest_version);
+                st.set("release_url", res.release_url);
+                st.set("published_at", res.published_at);
+                st.set("manual", manual);
+                bridge->enqueue_outbound(st.dump());
+                return;
+            }
+
+            {
+                JsonValue st = JsonValue::make_object();
+                st.set("type", "update_state");
+                st.set("status", "available");
+                st.set("current_version", res.current_version);
+                st.set("latest_version", res.latest_version);
+                st.set("release_name", res.release_name);
+                st.set("release_notes", res.release_notes);
+                st.set("release_url", res.release_url);
+                st.set("published_at", res.published_at);
+                st.set("asset_size", res.asset_size);
+                st.set("has_checksum", !res.checksum_url.empty());
+                st.set("manual", manual);
+                bridge->enqueue_outbound(st.dump());
+            }
+
+            if (auto_dl && !res.download_url.empty()) {
+                UpdateDownloadResult dl = DownloadAndVerifyUpdate(
+                    res, [bridge](uint64_t done, uint64_t total) {
+                        JsonValue p = JsonValue::make_object();
+                        p.set("type", "update_state");
+                        p.set("status", "downloading");
+                        p.set("downloaded", done);
+                        p.set("total", total);
+                        bridge->enqueue_outbound(p.dump());
+                    });
+
+                std::lock_guard<std::mutex> lk(bridge->update_mtx);
+                bridge->update_busy = false;
+                if (dl.ok) {
+                    bridge->staged_update_path = dl.staged_path;
+                    JsonValue st = JsonValue::make_object();
+                    st.set("type", "update_state");
+                    st.set("status", "ready");
+                    st.set("latest_version", res.latest_version);
+                    st.set("release_url", res.release_url);
+                    st.set("sha256_verified", dl.sha256_verified);
+                    st.set("actual_sha256", dl.actual_sha256);
+                    st.set("manual", manual);
+                    bridge->enqueue_outbound(st.dump());
+                } else {
+                    JsonValue st = JsonValue::make_object();
+                    st.set("type", "update_state");
+                    st.set("status", "error");
+                    st.set("error", dl.error);
+                    st.set("manual", manual);
+                    bridge->enqueue_outbound(st.dump());
+                }
+                return;
+            }
+
+            {
+                std::lock_guard<std::mutex> lk(bridge->update_mtx);
+                bridge->update_busy = false;
+            }
+        }).detach();
+    }
+
+    void start_update_download(bool auto_install) {
+        UpdateCheckResult check{};
+        {
+            std::lock_guard<std::mutex> lk(bridge_->update_mtx);
+            if (bridge_->update_busy) return;
+            if (!bridge_->last_check.ok || !bridge_->last_check.update_available) {
+                JsonValue st = JsonValue::make_object();
+                st.set("type", "update_state");
+                st.set("status", "error");
+                st.set("error", "No update metadata loaded. Check for updates first.");
+                st.set("manual", true);
+                post_json_to_ui(st.dump());
+                return;
+            }
+            check = bridge_->last_check;
+            bridge_->update_busy = true;
+        }
+
+        auto bridge = bridge_;
+        std::thread([bridge, check, auto_install]() {
+            {
+                JsonValue st = JsonValue::make_object();
+                st.set("type", "update_state");
+                st.set("status", "downloading");
+                st.set("downloaded", static_cast<uint64_t>(0));
+                st.set("total", check.asset_size);
+                bridge->enqueue_outbound(st.dump());
+            }
+
+            UpdateDownloadResult dl = DownloadAndVerifyUpdate(
+                check, [bridge](uint64_t done, uint64_t total) {
+                    JsonValue p = JsonValue::make_object();
+                    p.set("type", "update_state");
+                    p.set("status", "downloading");
+                    p.set("downloaded", done);
+                    p.set("total", total);
+                    bridge->enqueue_outbound(p.dump());
+                });
+
+            {
+                std::lock_guard<std::mutex> lk(bridge->update_mtx);
+                bridge->update_busy = false;
+                if (dl.ok) {
+                    bridge->staged_update_path = dl.staged_path;
+                }
+            }
+
+            if (!dl.ok) {
+                JsonValue st = JsonValue::make_object();
+                st.set("type", "update_state");
+                st.set("status", "error");
+                st.set("error", dl.error);
+                st.set("manual", true);
+                bridge->enqueue_outbound(st.dump());
+                return;
+            }
+
+            JsonValue st = JsonValue::make_object();
+            st.set("type", "update_state");
+            st.set("status", "ready");
+            st.set("latest_version", check.latest_version);
+            st.set("release_url", check.release_url);
+            st.set("sha256_verified", dl.sha256_verified);
+            st.set("actual_sha256", dl.actual_sha256);
+            st.set("manual", true);
+            bridge->enqueue_outbound(st.dump());
+
+            if (auto_install) {
+                bridge->post_auto_install_ready();
+            }
+        }).detach();
+    }
+
+    void apply_staged_update() {
+        std::wstring staged;
+        {
+            std::lock_guard<std::mutex> lk(bridge_->update_mtx);
+            staged = bridge_->staged_update_path;
+        }
+        if (staged.empty()) {
+            JsonValue msg = JsonValue::make_object();
+            msg.set("type", "toast");
+            msg.set("ok", false);
+            msg.set("message", "No downloaded update is ready to install.");
+            post_json_to_ui(msg.dump());
+            return;
+        }
+
+        save_window_placement();
+        // Release single-instance mutex so the relaunched binary takes ownership immediately
+        single_instance_mutex_.reset();
+
+        UpdateApplyResult res = ApplyStagedUpdateAndRelaunch(staged, hidden_in_tray_);
+        if (res.ok) {
+            really_quit_ = true;
+            DestroyWindow(hwnd_);
+            return;
+        }
+
+        // Re-acquire single-instance mutex if update failed or UAC was cancelled
+        if (opts_.capture_preview_path.empty()) {
+            single_instance_mutex_.reset(
+                CreateMutexW(nullptr, FALSE, L"Local\\Ring3Labs_ProcRay_SingleInstance"));
+        }
+        JsonValue st = JsonValue::make_object();
+        st.set("type", "update_state");
+        st.set("status", "error");
+        st.set("error", res.error);
+        st.set("manual", true);
+        post_json_to_ui(st.dump());
+    }
+
     void worker_loop() {
         ProcessScanner scanner;
         IconCache icon_cache;
         scanner.capture_snapshot(); // Prime CPU baseline immediately
 
-        auto collect_new_icons = [&](const JsonValue& list_arr) -> JsonValue {
+        auto collect_new_icons = [&](const JsonValue& list_arr, bool include_icons) -> JsonValue {
             JsonValue icons = JsonValue::make_object();
-            if (!list_arr.is_array()) return icons;
+            if (!include_icons || !list_arr.is_array()) return icons;
             for (const auto& item : list_arr.as_array()) {
                 std::string p = item.get_string("exe_path");
                 if (p.empty()) continue;
@@ -601,22 +1251,34 @@ private:
             if (!ParseJson(raw, req, err) || !req.is_object()) continue;
 
             const std::string action = req.get_string("action");
+            const AppSettings cur_settings = copy_settings();
 
             if (action == "init") {
                 icon_cache.reset_sent();
+                const std::string init_tab =
+                    !opts_.override_tab.empty() ? opts_.override_tab : cur_settings.default_tab;
+
                 JsonValue msg = JsonValue::make_object();
                 msg.set("type", "init");
                 msg.set("version", kProcRayVersion);
                 msg.set("exe_path", WideToUtf8(GetSelfExePath()));
                 msg.set("is_elevated", IsProcessElevated());
-                msg.set("privacy_default", !opts_.capture_preview_path.empty());
-                enqueue_outbound(msg.dump());
+                msg.set("privacy_default", cur_settings.privacy_mode || !opts_.capture_preview_path.empty());
+                msg.set("preview_mode", !opts_.capture_preview_path.empty());
+                msg.set("started_minimized", hidden_in_tray_);
+                msg.set("is_maximized", hwnd_ && IsZoomed(hwnd_) != FALSE);
+                msg.set("native_nc_drag", native_nc_drag_);
+                msg.set("initial_tab", init_tab);
+                msg.set("settings", SettingsToJson(cur_settings, true));
+                bridge_->enqueue_outbound(msg.dump());
 
                 auto snap = scanner.capture_snapshot();
                 auto listen_ports = PortScanner::scan(0, true);
-                JsonValue snap_json = ProcessScanner::snapshot_to_json(snap, 160, "", "cpu");
+                JsonValue snap_json = ProcessScanner::snapshot_to_json(
+                    snap, static_cast<size_t>(cur_settings.max_processes), "", cur_settings.default_sort);
                 JsonValue new_icons = snap_json.find("processes")
-                                          ? collect_new_icons(*snap_json.find("processes"))
+                                          ? collect_new_icons(*snap_json.find("processes"),
+                                                              cur_settings.show_process_icons)
                                           : JsonValue::make_object();
                 JsonValue snap_msg = JsonValue::make_object();
                 snap_msg.set("type", "snapshot");
@@ -625,15 +1287,18 @@ private:
                 if (!new_icons.as_object().empty()) {
                     snap_msg.set("icons", std::move(new_icons));
                 }
-                enqueue_outbound(snap_msg.dump());
+                bridge_->enqueue_outbound(snap_msg.dump());
             } else if (action == "snapshot") {
                 std::string filter = req.get_string("filter");
-                std::string sort_by = req.get_string("sort_by", "cpu");
+                std::string sort_by = req.get_string("sort_by", cur_settings.default_sort);
+                size_t limit = static_cast<size_t>(
+                    std::clamp<int64_t>(req.get_int("limit", cur_settings.max_processes), 20, 500));
                 auto snap = scanner.capture_snapshot();
                 auto listen_ports = PortScanner::scan(0, true);
-                JsonValue snap_json = ProcessScanner::snapshot_to_json(snap, 160, filter, sort_by);
+                JsonValue snap_json = ProcessScanner::snapshot_to_json(snap, limit, filter, sort_by);
                 JsonValue new_icons = snap_json.find("processes")
-                                          ? collect_new_icons(*snap_json.find("processes"))
+                                          ? collect_new_icons(*snap_json.find("processes"),
+                                                              cur_settings.show_process_icons)
                                           : JsonValue::make_object();
                 JsonValue msg = JsonValue::make_object();
                 msg.set("type", "snapshot");
@@ -642,7 +1307,7 @@ private:
                 if (!new_icons.as_object().empty()) {
                     msg.set("icons", std::move(new_icons));
                 }
-                enqueue_outbound(msg.dump());
+                bridge_->enqueue_outbound(msg.dump());
             } else if (action == "ports") {
                 int64_t port_i = req.get_int("port", 0);
                 uint16_t port = (port_i > 0 && port_i <= 65535) ? static_cast<uint16_t>(port_i) : 0;
@@ -650,7 +1315,8 @@ private:
                 auto entries = PortScanner::scan(port, listen_only);
                 JsonValue pjson = PortScanner::to_json(entries);
                 JsonValue new_icons = pjson.find("ports")
-                                          ? collect_new_icons(*pjson.find("ports"))
+                                          ? collect_new_icons(*pjson.find("ports"),
+                                                              cur_settings.show_process_icons)
                                           : JsonValue::make_object();
                 JsonValue msg = JsonValue::make_object();
                 msg.set("type", "ports");
@@ -658,13 +1324,14 @@ private:
                 if (!new_icons.as_object().empty()) {
                     msg.set("icons", std::move(new_icons));
                 }
-                enqueue_outbound(msg.dump());
+                bridge_->enqueue_outbound(msg.dump());
             } else if (action == "locks") {
                 std::wstring path = Utf8ToWide(req.get_string("path"));
                 auto res = LockScanner::scan(path);
                 JsonValue ljson = LockScanner::to_json(res);
                 JsonValue new_icons = ljson.find("holders")
-                                          ? collect_new_icons(*ljson.find("holders"))
+                                          ? collect_new_icons(*ljson.find("holders"),
+                                                              cur_settings.show_process_icons)
                                           : JsonValue::make_object();
                 JsonValue msg = JsonValue::make_object();
                 msg.set("type", "locks");
@@ -672,7 +1339,7 @@ private:
                 if (!new_icons.as_object().empty()) {
                     msg.set("icons", std::move(new_icons));
                 }
-                enqueue_outbound(msg.dump());
+                bridge_->enqueue_outbound(msg.dump());
             } else if (action == "inspect") {
                 DWORD pid = static_cast<DWORD>(std::max<int64_t>(0, req.get_int("pid", 0)));
                 auto details = scanner.inspect_process(pid);
@@ -683,22 +1350,23 @@ private:
                 JsonValue msg = JsonValue::make_object();
                 msg.set("type", "inspect");
                 msg.set("data", std::move(d_json));
-                enqueue_outbound(msg.dump());
+                bridge_->enqueue_outbound(msg.dump());
             } else if (action == "kill") {
                 DWORD pid = static_cast<DWORD>(std::max<int64_t>(0, req.get_int("pid", 0)));
                 auto res = scanner.terminate_process(pid);
                 JsonValue msg = JsonValue::make_object();
                 msg.set("type", "kill_result");
                 msg.set("data", ProcessScanner::kill_result_to_json(res));
-                enqueue_outbound(msg.dump());
+                bridge_->enqueue_outbound(msg.dump());
             } else if (action == "reveal") {
                 std::wstring path = Utf8ToWide(req.get_string("path"));
                 bool ok = RevealInExplorer(path);
                 JsonValue msg = JsonValue::make_object();
                 msg.set("type", "toast");
                 msg.set("ok", ok);
+                msg.set("code", ok ? "revealed" : "reveal_failed");
                 msg.set("message", ok ? "Opened in File Explorer." : "File path not accessible.");
-                enqueue_outbound(msg.dump());
+                bridge_->enqueue_outbound(msg.dump());
             }
         }
     }
@@ -713,8 +1381,131 @@ private:
             hide_to_tray();
             return;
         }
+        if (action == "win_minimize") {
+            PostMessageW(hwnd_, WM_SYSCOMMAND, SC_MINIMIZE, 0);
+            return;
+        }
+        if (action == "win_toggle_maximize") {
+            ShowWindow(hwnd_, IsZoomed(hwnd_) ? SW_RESTORE : SW_MAXIMIZE);
+            return;
+        }
+        if (action == "win_close") {
+            PostMessageW(hwnd_, WM_CLOSE, 0, 0);
+            return;
+        }
+        if (action == "win_drag") {
+            ReleaseCapture();
+            SendMessageW(hwnd_, WM_NCLBUTTONDOWN, HTCAPTION, 0);
+            return;
+        }
+
+        if (action == "update_settings") {
+            const JsonValue* patch = req.find("patch");
+            if (!patch || !patch->is_object()) return;
+
+            bool prev_autostart = false;
+            bool prev_start_min = false;
+            AppSettings next;
+            {
+                std::lock_guard<std::mutex> lk(settings_mtx_);
+                prev_autostart = settings_.autostart;
+                prev_start_min = settings_.start_minimized;
+                ApplyJsonPatchToSettings(settings_, *patch);
+                next = settings_;
+            }
+
+            if (opts_.capture_preview_path.empty()) {
+                if (next.autostart != prev_autostart ||
+                    (next.autostart && next.start_minimized != prev_start_min)) {
+                    std::string reg_err;
+                    if (!ApplyAutostartRegistry(next.autostart, next.start_minimized, reg_err)) {
+                        AutostartStatus actual = QueryAutostartStatus();
+                        {
+                            std::lock_guard<std::mutex> lk(settings_mtx_);
+                            settings_.autostart = actual.enabled && !actual.disabled_by_windows;
+                            next = settings_;
+                        }
+                        JsonValue toast = JsonValue::make_object();
+                        toast.set("type", "toast");
+                        toast.set("ok", false);
+                        toast.set("message", reg_err);
+                        post_json_to_ui(toast.dump());
+                    }
+                }
+                SaveSettingsToDisk(next);
+            }
+
+            apply_native_theme();
+            apply_always_on_top();
+            sync_tray_icon();
+            update_native_labels();
+            push_settings_to_ui();
+            return;
+        }
+
+        if (action == "reset_settings") {
+            AppSettings def = DefaultSettings();
+            if (opts_.capture_preview_path.empty()) {
+                std::string reg_err;
+                ApplyAutostartRegistry(false, false, reg_err);
+                SaveSettingsToDisk(def);
+            }
+            {
+                std::lock_guard<std::mutex> lk(settings_mtx_);
+                settings_ = def;
+            }
+            apply_native_theme();
+            apply_always_on_top();
+            sync_tray_icon();
+            update_native_labels();
+            push_settings_to_ui();
+
+            JsonValue toast = JsonValue::make_object();
+            toast.set("type", "toast");
+            toast.set("ok", true);
+            toast.set("code", "settings_reset");
+            toast.set("message", "Settings restored to defaults.");
+            post_json_to_ui(toast.dump());
+            return;
+        }
+
+        if (action == "open_settings_dir") {
+            std::wstring settings_file = GetSettingsFilePath();
+            if (!RevealInExplorer(settings_file)) {
+                std::wstring dir = GetAppDataDir();
+                ShellExecuteW(hwnd_, L"open", dir.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+            }
+            return;
+        }
+
+        if (action == "open_url") {
+            std::string url = req.get_string("url");
+            if (IsAllowedExternalUrl(url)) {
+                std::wstring wurl = Utf8ToWide(url);
+                ShellExecuteW(hwnd_, L"open", wurl.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+            }
+            return;
+        }
+
+        if (action == "check_update") {
+            start_update_check(req.get_bool("manual", true));
+            return;
+        }
+
+        if (action == "download_update") {
+            start_update_download(req.get_bool("auto_install", false));
+            return;
+        }
+
+        if (action == "install_update") {
+            apply_staged_update();
+            return;
+        }
+
         if (action == "elevate") {
             if (IsProcessElevated()) return;
+            save_window_placement();
+            single_instance_mutex_.reset();
             std::wstring self = GetSelfExePath();
             auto res = reinterpret_cast<intptr_t>(
                 ShellExecuteW(hwnd_, L"runas", self.c_str(), nullptr, nullptr, SW_SHOWNORMAL));
@@ -722,16 +1513,26 @@ private:
                 really_quit_ = true;
                 DestroyWindow(hwnd_);
             } else {
+                if (opts_.capture_preview_path.empty()) {
+                    single_instance_mutex_.reset(
+                        CreateMutexW(nullptr, FALSE, L"Local\\Ring3Labs_ProcRay_SingleInstance"));
+                }
                 JsonValue msg = JsonValue::make_object();
                 msg.set("type", "toast");
                 msg.set("ok", false);
+                msg.set("code", "elevate_cancelled");
                 msg.set("message", "Administrator elevation was cancelled.");
                 post_json_to_ui(msg.dump());
             }
             return;
         }
+
         if (action == "pick_file" || action == "pick_folder") {
-            std::wstring picked = ShowNativePicker(hwnd_, action == "pick_folder");
+            const AppSettings s = copy_settings();
+            const NativeStrings str = GetNativeStrings(ResolveEffectiveLanguage(s.language));
+            const bool is_folder = (action == "pick_folder");
+            std::wstring picked =
+                ShowNativePicker(hwnd_, is_folder, is_folder ? str.pick_folder_title : str.pick_file_title);
             if (!picked.empty()) {
                 std::string utf8 = WideToUtf8(picked);
                 JsonValue msg = JsonValue::make_object();
@@ -763,6 +1564,7 @@ private:
                             L"CLI (`procray ps|port|lock`) and MCP (`procray --mcp`) work without WebView2.",
                             L"ProcRay — WebView2 Not Found", MB_OK | MB_ICONERROR);
                     }
+                    really_quit_ = true;
                     PostMessageW(hwnd_, WM_CLOSE, 0, 0);
                     return;
                 }
@@ -771,6 +1573,7 @@ private:
                     [this](HRESULT chr, ICoreWebView2Controller* ctrl) {
                         if (FAILED(chr) || !ctrl) {
                             exit_code_ = 1;
+                            really_quit_ = true;
                             PostMessageW(hwnd_, WM_CLOSE, 0, 0);
                             return;
                         }
@@ -778,11 +1581,9 @@ private:
                         controller_->AddRef();
                         controller_->get_CoreWebView2(&webview_);
 
-                        ICoreWebView2Controller2* ctrl2 = nullptr;
-                        if (SUCCEEDED(controller_->QueryInterface(IID_PPV_ARGS(&ctrl2))) && ctrl2) {
-                            COREWEBVIEW2_COLOR bg{255, 9, 9, 11};
-                            ctrl2->put_DefaultBackgroundColor(bg);
-                            ctrl2->Release();
+                        apply_native_theme();
+                        if (hidden_in_tray_) {
+                            controller_->put_IsVisible(FALSE);
                         }
 
                         if (webview_) {
@@ -791,6 +1592,14 @@ private:
                                 settings->put_IsStatusBarEnabled(FALSE);
                                 settings->put_AreDefaultContextMenusEnabled(FALSE);
                                 settings->put_IsZoomControlEnabled(FALSE);
+                                ICoreWebView2Settings9* settings9 = nullptr;
+                                if (SUCCEEDED(settings->QueryInterface(IID_PPV_ARGS(&settings9))) &&
+                                    settings9) {
+                                    if (SUCCEEDED(settings9->put_IsNonClientRegionSupportEnabled(TRUE))) {
+                                        native_nc_drag_ = true;
+                                    }
+                                    settings9->Release();
+                                }
                                 settings->Release();
                             }
 
@@ -830,6 +1639,7 @@ private:
         env_handler->Release();
         if (FAILED(hr)) {
             exit_code_ = 1;
+            really_quit_ = true;
             PostMessageW(hwnd_, WM_CLOSE, 0, 0);
         }
     }
@@ -837,6 +1647,7 @@ private:
     void capture_preview_and_close() {
         if (!webview_ || opts_.capture_preview_path.empty()) {
             exit_code_ = 1;
+            really_quit_ = true;
             PostMessageW(hwnd_, WM_CLOSE, 0, 0);
             return;
         }
@@ -847,6 +1658,7 @@ private:
             FILE_ATTRIBUTE_NORMAL, TRUE, nullptr, &stream);
         if (FAILED(hr) || !stream) {
             exit_code_ = 1;
+            really_quit_ = true;
             PostMessageW(hwnd_, WM_CLOSE, 0, 0);
             return;
         }
@@ -855,6 +1667,7 @@ private:
             stream->Commit(STGC_DEFAULT);
             stream->Release();
             exit_code_ = SUCCEEDED(cap_hr) ? 0 : 1;
+            really_quit_ = true;
             PostMessageW(hwnd_, WM_CLOSE, 0, 0);
         });
         hr = webview_->CapturePreview(COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG, stream, handler);
@@ -862,6 +1675,7 @@ private:
         if (FAILED(hr)) {
             stream->Release();
             exit_code_ = 1;
+            really_quit_ = true;
             PostMessageW(hwnd_, WM_CLOSE, 0, 0);
         }
     }

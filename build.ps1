@@ -49,6 +49,8 @@ $Sources = @(
     'src\core\port_scanner.cpp',
     'src\core\lock_scanner.cpp',
     'src\core\icon_cache.cpp',
+    'src\core\settings.cpp',
+    'src\core\updater.cpp',
     'src\cli\cli_runner.cpp',
     'src\cli\mcp_server.cpp',
     'src\gui\main_window.cpp'
@@ -59,7 +61,8 @@ $Libs = @(
     "`"$WebView2StaticLib`"",
     'user32.lib', 'gdi32.lib', 'shell32.lib', 'ole32.lib', 'oleaut32.lib',
     'uuid.lib', 'shlwapi.lib', 'advapi32.lib', 'dwmapi.lib', 'iphlpapi.lib',
-    'ws2_32.lib', 'rstrtmgr.lib', 'psapi.lib', 'version.lib', 'windowscodecs.lib'
+    'ws2_32.lib', 'rstrtmgr.lib', 'psapi.lib', 'version.lib', 'windowscodecs.lib',
+    'winhttp.lib', 'bcrypt.lib'
 ) -join ' '
 
 $BatchFile = Join-Path $BuildDir 'compile_msvc.cmd'

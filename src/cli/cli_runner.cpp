@@ -3,6 +3,7 @@
 #include "core/lock_scanner.hpp"
 #include "core/port_scanner.hpp"
 #include "core/process_scanner.hpp"
+#include "core/updater.hpp"
 #include "core/win_utils.hpp"
 
 #include <algorithm>
@@ -85,15 +86,16 @@ std::string FormatBytes(uint64_t bytes) {
 
 void PrintHelp(const ConsoleWriter& out) {
     out.writeln(
-        "ProcRay v1.1.0 — Zero-bloat Windows process, file-lock & port X-ray (ring3labs)\n"
+        std::string("ProcRay v") + kProcRayVersion + " — Zero-bloat Windows process, file-lock & port X-ray (ring3labs)\n"
         "\n"
         "Usage:\n"
-        "  procray                                Launch interactive native GUI\n"
+        "  procray [--tray]                       Launch interactive native GUI (or hidden in tray)\n"
         "  procray ps [--top N] [--filter TEXT] [--sort cpu|ram|io] [--json]\n"
         "  procray port [PORT] [--listen] [--json]\n"
         "  procray lock <FILE_OR_FOLDER> [--json]\n"
         "  procray inspect <PID> [--json]\n"
         "  procray kill <PID> [--json]\n"
+        "  procray update [--check] [--json]      Check GitHub Releases for a newer version\n"
         "  procray --mcp                          Run Model Context Protocol stdio server\n"
         "  procray --version | --help\n");
 }
@@ -325,6 +327,26 @@ int RunCliCommand(const std::vector<std::wstring>& args) {
         ss << "  DLL Modules: " << details.modules.size()
            << (details.modules_access_denied ? " (access denied)" : "") << "\n";
         out.write(ss.str());
+        return 0;
+    }
+
+    if (cmd == "update") {
+        auto res = CheckForUpdate(kProcRayVersion);
+        if (as_json) {
+            out.writeln(UpdateCheckToJson(res).dump());
+            return res.ok ? 0 : 1;
+        }
+        if (!res.ok) {
+            out.writeln("Update check failed: " + res.error);
+            return 1;
+        }
+        if (res.update_available) {
+            out.writeln("Update available: v" + res.current_version + " -> v" + res.latest_version +
+                        "\nRelease: " + res.release_url);
+        } else {
+            out.writeln("ProcRay v" + res.current_version + " is up to date (latest: v" +
+                        res.latest_version + ").");
+        }
         return 0;
     }
 

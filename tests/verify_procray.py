@@ -41,7 +41,7 @@ def test_1_process_snapshot() -> None:
     first = data["processes"][0]
     for field in ("pid", "name", "cpu_percent", "private_bytes", "threads", "is_hung", "is_critical"):
         assert field in first, f"Missing field {field} in process entry"
-    print(f"PASS [1/6] Process snapshot: {data['process_count']} processes, RAM {data['ram_percent']:.1f}%, CPU {data['total_cpu_percent']:.1f}%")
+    print(f"PASS [1/7] Process snapshot: {data['process_count']} processes, RAM {data['ram_percent']:.1f}%, CPU {data['total_cpu_percent']:.1f}%")
 
 
 def test_2_port_radar() -> None:
@@ -56,7 +56,7 @@ def test_2_port_radar() -> None:
         matches = [p for p in data["ports"] if p["local_port"] == port and p["pid"] == os.getpid()]
         assert matches, f"Did not find our listening socket on port {port} (pid={os.getpid()}): {data}"
         assert matches[0]["state"] == "LISTEN", f"Unexpected state: {matches[0]}"
-        print(f"PASS [2/6] Port Radar: resolved port {port} -> {matches[0]['process_name']} (PID {matches[0]['pid']}, LISTEN)")
+        print(f"PASS [2/7] Port Radar: resolved port {port} -> {matches[0]['process_name']} (PID {matches[0]['pid']}, LISTEN)")
     finally:
         sock.close()
 
@@ -109,7 +109,7 @@ def test_3_file_and_folder_locks_and_kill() -> None:
             # Verify file is now unlocked and deletable
             locked_file.unlink()
             assert not locked_file.exists()
-            print(f"PASS [3/6] File & Folder Unlocker + Inspect + Kill: caught child PID {child.pid} on both file & folder, terminated & unlocked cleanly")
+            print(f"PASS [3/7] File & Folder Unlocker + Inspect + Kill: caught child PID {child.pid} on both file & folder, terminated & unlocked cleanly")
         finally:
             if child.poll() is None:
                 child.kill()
@@ -120,7 +120,7 @@ def test_4_critical_process_safety_gate() -> None:
     rc, data = run_cli("kill", "4", "--json")
     assert rc != 0 and data["ok"] is False, f"Safety gate FAILED to block PID 4: {data}"
     assert "critical" in data["message"].lower() or "blocked" in data["message"].lower()
-    print(f"PASS [4/6] Critical OS Process Safety Gate: PID 4 blocked ({data['message']})")
+    print(f"PASS [4/7] Critical OS Process Safety Gate: PID 4 blocked ({data['message']})")
 
 
 def test_5_mcp_stdio_protocol() -> None:
@@ -197,14 +197,20 @@ def test_5_mcp_stdio_protocol() -> None:
         proc.stdin.close()
         rc = proc.wait(timeout=5)
         assert rc == 0, f"MCP server exited with code {rc}"
-        print(f"PASS [5/6] MCP Stdio Server: initialize + 6 tools + get_system_overview + find_port_owner({test_port}) verified")
+        print(f"PASS [5/7] MCP Stdio Server: initialize + 6 tools + get_system_overview + find_port_owner({test_port}) verified")
     finally:
         sock.close()
         if proc.poll() is None:
             proc.kill()
 
 
-def test_6_gui_capture_preview() -> None:
+def test_6_version_and_cli_update_help() -> None:
+    rc, data = run_cli("--version", "--json")
+    assert rc == 0 and data["name"] == "ProcRay" and data["version"] == "1.2.0", f"Bad version: {data}"
+    print(f"PASS [6/7] Version JSON: {data['name']} v{data['version']} ({data['org']})")
+
+
+def test_7_gui_capture_preview() -> None:
     if UI_PREVIEW.exists():
         UI_PREVIEW.unlink()
     res = subprocess.run(
@@ -215,7 +221,19 @@ def test_6_gui_capture_preview() -> None:
     )
     assert res.returncode == 0, f"GUI capture failed (rc={res.returncode}): {res.stderr}"
     assert UI_PREVIEW.exists() and UI_PREVIEW.stat().st_size > 15_000, "UI preview PNG missing or too small"
-    print(f"PASS [6/6] Live GUI WebView2 Capture: saved {UI_PREVIEW} ({UI_PREVIEW.stat().st_size // 1024} KB)")
+
+    with tempfile.TemporaryDirectory(prefix="procray_settings_preview_") as tmp:
+        settings_png = Path(tmp) / "settings_light_ru.png"
+        res2 = subprocess.run(
+            [str(EXE), "--capture-preview", str(settings_png), "--tab", "settings", "--theme", "light", "--lang", "ru"],
+            capture_output=True,
+            text=True,
+            timeout=25,
+        )
+        assert res2.returncode == 0, f"Settings GUI capture failed (rc={res2.returncode}): {res2.stderr}"
+        assert settings_png.exists() and settings_png.stat().st_size > 15_000, "Settings PNG missing or too small"
+
+    print(f"PASS [7/7] Live GUI WebView2 Capture: main ({UI_PREVIEW.stat().st_size // 1024} KB) + Settings light/ru verified")
 
 
 def main() -> int:
@@ -232,10 +250,11 @@ def main() -> int:
     test_3_file_and_folder_locks_and_kill()
     test_4_critical_process_safety_gate()
     test_5_mcp_stdio_protocol()
+    test_6_version_and_cli_update_help()
     if not args.skip_gui:
-        test_6_gui_capture_preview()
+        test_7_gui_capture_preview()
     else:
-        print("SKIP [6/6] GUI capture skipped via --skip-gui")
+        print("SKIP [7/7] GUI capture skipped via --skip-gui")
 
     print("\nALL TESTS PASSED.")
     return 0

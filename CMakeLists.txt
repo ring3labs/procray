@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(ProcRay VERSION 1.1.0 LANGUAGES CXX)
+project(ProcRay VERSION 1.2.0 LANGUAGES CXX)
 
 if(NOT WIN32)
     message(FATAL_ERROR "ProcRay targets Windows 10/11 (Win32 API + WebView2).")
@@ -20,6 +20,8 @@ add_executable(procray WIN32
     src/core/port_scanner.cpp
     src/core/lock_scanner.cpp
     src/core/icon_cache.cpp
+    src/core/settings.cpp
+    src/core/updater.cpp
     src/cli/cli_runner.cpp
     src/cli/mcp_server.cpp
     src/gui/main_window.cpp
@@ -41,5 +43,5 @@ target_link_options(procray PRIVATE /NODEFAULTLIB:MSVCRT)
 target_link_libraries(procray PRIVATE
     "${WEBVIEW2_DIR}/x64/WebView2LoaderStatic.lib"
     user32 gdi32 shell32 ole32 oleaut32 uuid shlwapi advapi32
-    dwmapi iphlpapi ws2_32 rstrtmgr psapi version windowscodecs
+    dwmapi iphlpapi ws2_32 rstrtmgr psapi version windowscodecs winhttp bcrypt
 )

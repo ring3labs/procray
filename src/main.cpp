@@ -1,3 +1,4 @@
+#include "core/updater.hpp"
 #include "core/win_utils.hpp"
 #include "cli/cli_runner.hpp"
 #include "cli/mcp_server.hpp"
@@ -5,6 +6,7 @@
 
 #include <shellapi.h>
 
+#include <cstdlib>
 #include <string>
 #include <vector>
 
@@ -32,9 +34,35 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
         return procray::RunMcpServer();
     }
 
-    if (first == "--capture-preview" && args.size() >= 2) {
+    if (first == "--apply-update" && args.size() >= 3) {
+        DWORD parent_pid = static_cast<DWORD>(std::wcstoul(args[2].c_str(), nullptr, 10));
+        bool in_tray = false;
+        for (size_t i = 3; i < args.size(); ++i) {
+            std::string flag = procray::ToLowerAscii(procray::WideToUtf8(args[i]));
+            if (flag == "--tray" || flag == "--minimized") in_tray = true;
+        }
+        return procray::RunElevatedApplyUpdate(args[1], parent_pid, in_tray);
+    }
+
+    if (first == "--cleanup-old-exe" || first == "--tray" || first == "--minimized" ||
+        first == "--capture-preview") {
         procray::GuiLaunchOptions opts{};
-        opts.capture_preview_path = args[1];
+        for (size_t i = 0; i < args.size(); ++i) {
+            const std::string flag = procray::ToLowerAscii(procray::WideToUtf8(args[i]));
+            if (flag == "--cleanup-old-exe" && i + 1 < args.size()) {
+                procray::CleanupOldExeFile(args[++i]);
+            } else if (flag == "--tray" || flag == "--minimized") {
+                opts.start_minimized = true;
+            } else if (flag == "--capture-preview" && i + 1 < args.size()) {
+                opts.capture_preview_path = args[++i];
+            } else if (flag == "--tab" && i + 1 < args.size()) {
+                opts.override_tab = procray::ToLowerAscii(procray::WideToUtf8(args[++i]));
+            } else if (flag == "--theme" && i + 1 < args.size()) {
+                opts.override_theme = procray::ToLowerAscii(procray::WideToUtf8(args[++i]));
+            } else if (flag == "--lang" && i + 1 < args.size()) {
+                opts.override_lang = procray::ToLowerAscii(procray::WideToUtf8(args[++i]));
+            }
+        }
         return procray::RunGuiApp(hInstance, opts);
     }
 

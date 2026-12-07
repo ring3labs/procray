@@ -5,12 +5,12 @@
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-fafafa?style=flat-square&labelColor=111115" alt="MIT License" /></a>
   <img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-38bdf8?style=flat-square&labelColor=111115" alt="Windows 10/11 x64" />
-  <img src="https://img.shields.io/badge/binary-~570%20KB%20single%20.exe-10b981?style=flat-square&labelColor=111115" alt="570 KB Single EXE" />
+  <img src="https://img.shields.io/badge/binary-~800%20KB%20single%20.exe-10b981?style=flat-square&labelColor=111115" alt="800 KB Single EXE" />
   <img src="https://img.shields.io/badge/MCP-ready%20(stdio)-ff4d00?style=flat-square&labelColor=111115" alt="MCP Ready" />
 </p>
 
 <p align="center">
-  <strong>Modern Windows replacement for scattered legacy diagnostic tools — in one ~570 KB native C++20 binary.</strong><br/>
+  <strong>Modern Windows replacement for scattered legacy diagnostic tools — in one ~800 KB native C++20 binary.</strong><br/>
   Instant file &amp; folder unlocker, TCP/UDP port radar, process &amp; freeze X-ray, CLI, and built-in MCP server for AI coding agents.
 </p>
 
@@ -22,7 +22,9 @@
 
 ## Why ProcRay?
 
-* **Built for weak PCs and heavy workloads:** One static **~595 KB** C++20 executable (`/MT` + `WebView2LoaderStatic.lib`) with **zero external DLLs**, zero Python/Node runtime, and zero 200 MB Electron overhead. Lives quietly in the **Windows System Tray** (`↓ Tray` or close `✕`), automatically pausing polling (`0.0%` background CPU) and trimming idle memory while hidden.
+* **Built for weak PCs and heavy workloads:** One static **~800 KB** C++20 executable (`/MT` + `WebView2LoaderStatic.lib`) with **zero external DLLs**, zero Python/Node runtime, and zero 200 MB Electron overhead. Features a **native frameless Windows 11 titlebar** (DWM rounded corners, Aero Snap, integrated caption controls) and lives quietly in the **Windows System Tray** (`↓ Tray`, close `✕`, or minimize `_`), automatically pausing polling (`0.0%` background CPU) and trimming idle memory while hidden.
+* **Dedicated Settings Page (`Ctrl+,`):** Full desktop preferences persisted in `%LOCALAPPDATA%\ProcRay\settings.json` — **Windows Autostart** (`HKCU\...\Run` with `--tray` silent startup option), configurable **Close/Minimize to Tray**, **Always on Top**, **Window Bounds Memory**, **Dark / Light / Auto (live Windows theme sync)** with native DWM titlebar sync, **6 Languages + System Auto** (`EN`, `RU`, `UK`, `DE`, `ES`, `ZH`) across UI, tray menu & native dialogs, compact table density, and configurable kill confirmation.
+* **Built-In SHA-256 Verified Auto-Updater:** Checks official GitHub Releases over HTTPS (`WinHTTP`), cryptographically verifies `procray.exe` against `SHA256SUMS.txt` using Windows CNG `BCrypt`, and performs an atomic zero-script binary swap & relaunch (with automatic UAC handoff if installed in `Program Files`). Can be disabled for 100% offline use.
 * **Instant File & Folder Unlocker:** Uses the official Windows **Restart Manager API** (`RmGetList`) combined with running executable & loaded DLL prefix scanning — drop any locked file or stuck `build/` folder to find and release every holding process in milliseconds.
 * **Port & Socket Radar (IPv4 + IPv6):** Queries `GetExtendedTcpTable` and `GetExtendedUdpTable` across TCP/UDP to see who owns port `3000`, `5432`, or `8080`, with 1-click **Free Port**.
 * **Process & Freeze X-Ray:** Native `.exe` app icons (cached via Windows WIC), live CPU %, real Private RAM, Disk I/O B/s, automatic hung GUI detection (`IsHungAppWindow`), Privacy Mode path masking, and a slide-out **Deep X-Ray Drawer** listing full paths, open ports, and loaded `.dll` modules.
@@ -52,6 +54,9 @@ procray.exe inspect 1234 --json | Out-Host
 
 # Safely terminate a non-critical process
 procray.exe kill 1234 --json | Out-Host
+
+# Check GitHub Releases for a newer version
+procray.exe update --check --json | Out-Host
 ```
 
 ### 3. Model Context Protocol (MCP) for AI Coding Agents
@@ -106,7 +111,7 @@ Verifies real live process telemetry, bound TCP socket ownership, exclusive file
   ```powershell
   Get-FileHash .\procray.exe -Algorithm SHA256
   ```
-* **Pure User-Mode (`Ring 3`):** No kernel drivers (`.sys`), no telemetry, and no network calls.
+* **Pure User-Mode (`Ring 3`):** No kernel drivers (`.sys`), no telemetry, and no network traffic except optional GitHub Releases update checks (can be turned off in Settings).
 
 ---
 
