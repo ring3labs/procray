@@ -1,5 +1,6 @@
 #include "gui/main_window.hpp"
 #include "cli/cli_runner.hpp"
+#include "core/hardware_monitor.hpp"
 #include "core/icon_cache.hpp"
 #include "core/json.hpp"
 #include "core/lock_scanner.hpp"
@@ -48,14 +49,16 @@ constexpr DWORD kDwmBorderColor = 34;
 constexpr DWORD kDwmCornerRound = 2;
 
 constexpr UINT IDM_TRAY_OPEN = 40001;
-constexpr UINT IDM_TRAY_LOCKS = 40002;
-constexpr UINT IDM_TRAY_PORTS = 40003;
-constexpr UINT IDM_TRAY_SETTINGS = 40004;
-constexpr UINT IDM_TRAY_QUIT = 40005;
+constexpr UINT IDM_TRAY_HARDWARE = 40002;
+constexpr UINT IDM_TRAY_LOCKS = 40003;
+constexpr UINT IDM_TRAY_PORTS = 40004;
+constexpr UINT IDM_TRAY_SETTINGS = 40005;
+constexpr UINT IDM_TRAY_QUIT = 40006;
 
 struct NativeStrings {
     const wchar_t* window_title;
     const wchar_t* tray_open;
+    const wchar_t* tray_hardware;
     const wchar_t* tray_locks;
     const wchar_t* tray_ports;
     const wchar_t* tray_settings;
@@ -69,6 +72,7 @@ NativeStrings GetNativeStrings(std::string_view lang) {
         return {
             L"ProcRay - мониторинг",
             L"Открыть ProcRay",
+            L"Железо (GPU / SSD)",
             L"Разблокировка файлов",
             L"Радар портов",
             L"Настройки",
@@ -81,6 +85,7 @@ NativeStrings GetNativeStrings(std::string_view lang) {
         return {
             L"ProcRay - моніторинг",
             L"Відкрити ProcRay",
+            L"Залізо (GPU / SSD)",
             L"Розблокування файлів",
             L"Радар портів",
             L"Налаштування",
@@ -93,6 +98,7 @@ NativeStrings GetNativeStrings(std::string_view lang) {
         return {
             L"ProcRay - Monitor",
             L"ProcRay öffnen",
+            L"Hardware (GPU / SSD)",
             L"Datei-Entsperrer",
             L"Port-Radar",
             L"Einstellungen",
@@ -105,6 +111,7 @@ NativeStrings GetNativeStrings(std::string_view lang) {
         return {
             L"ProcRay - Monitor",
             L"Abrir ProcRay",
+            L"Hardware (GPU / SSD)",
             L"Desbloqueador de archivos",
             L"Radar de puertos",
             L"Configuración",
@@ -117,6 +124,7 @@ NativeStrings GetNativeStrings(std::string_view lang) {
         return {
             L"ProcRay - 系统监控",
             L"打开 ProcRay",
+            L"硬件监控 (GPU / SSD)",
             L"文件解锁器",
             L"端口雷达",
             L"设置",
@@ -128,6 +136,7 @@ NativeStrings GetNativeStrings(std::string_view lang) {
     return {
         L"ProcRay - Monitor",
         L"Open ProcRay",
+        L"Hardware (GPU / SSD)",
         L"File Unlocker",
         L"Port Radar",
         L"Settings",
@@ -679,6 +688,9 @@ private:
                     case IDM_TRAY_OPEN:
                         restore_from_tray();
                         return 0;
+                    case IDM_TRAY_HARDWARE:
+                        restore_from_tray("hardware");
+                        return 0;
                     case IDM_TRAY_LOCKS:
                         restore_from_tray("locks");
                         return 0;
@@ -917,6 +929,7 @@ private:
         const NativeStrings str = GetNativeStrings(ResolveEffectiveLanguage(s.language));
         AppendMenuW(menu, MF_STRING, IDM_TRAY_OPEN, str.tray_open);
         SetMenuDefaultItem(menu, IDM_TRAY_OPEN, FALSE);
+        AppendMenuW(menu, MF_STRING, IDM_TRAY_HARDWARE, str.tray_hardware);
         AppendMenuW(menu, MF_STRING, IDM_TRAY_LOCKS, str.tray_locks);
         AppendMenuW(menu, MF_STRING, IDM_TRAY_PORTS, str.tray_ports);
         AppendMenuW(menu, MF_STRING, IDM_TRAY_SETTINGS, str.tray_settings);
@@ -1219,8 +1232,20 @@ private:
 
     void worker_loop() {
         ProcessScanner scanner;
+        HardwareMonitor hw_monitor;
         IconCache icon_cache;
         scanner.capture_snapshot(); // Prime CPU baseline immediately
+        hw_monitor.capture({});     // Prime PDH GPU/Disk & Network baselines
+
+        auto build_hw_opts = [](const AppSettings& s, const std::string& tab) {
+            const bool on_hw = (tab == "hardware");
+            HardwareSampleOptions o{};
+            o.sample_gpu = s.hw_gpu && (on_hw || s.kpi_gpu);
+            o.sample_disks = s.hw_disks && (on_hw || s.kpi_disk);
+            o.sample_network = s.hw_network;
+            o.sample_sensors = s.hw_sensors;
+            return o;
+        };
 
         auto collect_new_icons = [&](const JsonValue& list_arr, bool include_icons) -> JsonValue {
             JsonValue icons = JsonValue::make_object();
@@ -1273,6 +1298,7 @@ private:
                 bridge_->enqueue_outbound(msg.dump());
 
                 auto snap = scanner.capture_snapshot();
+                auto hw = hw_monitor.capture(build_hw_opts(cur_settings, init_tab));
                 auto listen_ports = PortScanner::scan(0, true);
                 JsonValue snap_json = ProcessScanner::snapshot_to_json(
                     snap, static_cast<size_t>(cur_settings.max_processes), "", cur_settings.default_sort);
@@ -1283,6 +1309,7 @@ private:
                 JsonValue snap_msg = JsonValue::make_object();
                 snap_msg.set("type", "snapshot");
                 snap_msg.set("data", std::move(snap_json));
+                snap_msg.set("hardware", HardwareMonitor::to_json(hw));
                 snap_msg.set("listening_ports", static_cast<uint64_t>(listen_ports.size()));
                 if (!new_icons.as_object().empty()) {
                     snap_msg.set("icons", std::move(new_icons));
@@ -1291,9 +1318,11 @@ private:
             } else if (action == "snapshot") {
                 std::string filter = req.get_string("filter");
                 std::string sort_by = req.get_string("sort_by", cur_settings.default_sort);
+                std::string tab = req.get_string("tab", "processes");
                 size_t limit = static_cast<size_t>(
                     std::clamp<int64_t>(req.get_int("limit", cur_settings.max_processes), 20, 500));
                 auto snap = scanner.capture_snapshot();
+                auto hw = hw_monitor.capture(build_hw_opts(cur_settings, tab));
                 auto listen_ports = PortScanner::scan(0, true);
                 JsonValue snap_json = ProcessScanner::snapshot_to_json(snap, limit, filter, sort_by);
                 JsonValue new_icons = snap_json.find("processes")
@@ -1303,6 +1332,7 @@ private:
                 JsonValue msg = JsonValue::make_object();
                 msg.set("type", "snapshot");
                 msg.set("data", std::move(snap_json));
+                msg.set("hardware", HardwareMonitor::to_json(hw));
                 msg.set("listening_ports", static_cast<uint64_t>(listen_ports.size()));
                 if (!new_icons.as_object().empty()) {
                     msg.set("icons", std::move(new_icons));

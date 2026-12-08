@@ -1,4 +1,5 @@
 #include "cli/cli_runner.hpp"
+#include "core/hardware_monitor.hpp"
 #include "core/json.hpp"
 #include "core/lock_scanner.hpp"
 #include "core/port_scanner.hpp"
@@ -91,6 +92,7 @@ void PrintHelp(const ConsoleWriter& out) {
         "Usage:\n"
         "  procray [--tray]                       Launch interactive native GUI (or hidden in tray)\n"
         "  procray ps [--top N] [--filter TEXT] [--sort cpu|ram|io] [--json]\n"
+        "  procray hw [--fast] [--json]           Live GPU, SSD/HDD, Network, CPU & Power telemetry\n"
         "  procray port [PORT] [--listen] [--json]\n"
         "  procray lock <FILE_OR_FOLDER> [--json]\n"
         "  procray inspect <PID> [--json]\n"
@@ -132,6 +134,57 @@ int RunCliCommand(const std::vector<std::wstring>& args) {
         } else {
             out.writeln(std::string("ProcRay ") + kProcRayVersion + " (ring3labs)");
         }
+        return 0;
+    }
+
+    if (cmd == "hw" || cmd == "hardware" || cmd == "gpu" || cmd == "disks") {
+        bool fast_mode = false;
+        for (size_t i = 1; i < args.size(); ++i) {
+            if (ToLowerAscii(WideToUtf8(args[i])) == "--fast") fast_mode = true;
+        }
+        HardwareMonitor hw;
+        auto snap = hw.capture({});
+        if (!fast_mode) {
+            Sleep(220);
+            snap = hw.capture({});
+        }
+        if (as_json) {
+            out.writeln(HardwareMonitor::to_json(snap).dump());
+            return 0;
+        }
+        std::ostringstream ss;
+        ss << "CPU: " << snap.cpu_name;
+        if (snap.cpu_clock_mhz > 0) {
+            ss << " (" << std::fixed << std::setprecision(2)
+               << (static_cast<double>(snap.cpu_clock_mhz) / 1000.0) << " GHz)";
+        }
+        ss << "\nCommit: " << FormatBytes(snap.commit_used_bytes) << " / "
+           << FormatBytes(snap.commit_limit_bytes) << "\n\nGPUs (" << snap.gpus.size() << "):\n";
+        for (const auto& g : snap.gpus) {
+            ss << "  - " << g.name << " | Load " << std::fixed << std::setprecision(1)
+               << g.utilization_percent << "% | VRAM " << FormatBytes(g.vram_used_bytes)
+               << " / " << FormatBytes(g.vram_total_bytes);
+            if (g.has_temp) ss << " | " << g.temp_c << " C";
+            if (g.has_power) ss << " | " << std::setprecision(0) << g.power_watts << " W";
+            ss << "\n";
+        }
+        ss << "\nDisks (" << snap.disks.size() << "):\n";
+        for (const auto& d : snap.disks) {
+            ss << "  - [" << d.media_type << "] " << d.model << " (" << d.letters
+               << ") | Active " << std::fixed << std::setprecision(1) << d.active_percent
+               << "% | R " << FormatBytes(d.read_bytes_per_sec) << "/s | W "
+               << FormatBytes(d.write_bytes_per_sec) << "/s | Used "
+               << FormatBytes(d.used_bytes) << " / " << FormatBytes(d.total_bytes);
+            if (d.has_temp) ss << " | " << d.temp_c << " C";
+            ss << "\n";
+        }
+        ss << "\nNetwork (" << snap.net_adapters.size() << "):\n";
+        for (const auto& n : snap.net_adapters) {
+            ss << "  - [" << n.media << "] " << n.name << " (" << n.description << ") | RX "
+               << FormatBytes(n.rx_bytes_per_sec) << "/s | TX "
+               << FormatBytes(n.tx_bytes_per_sec) << "/s\n";
+        }
+        out.write(ss.str());
         return 0;
     }
 

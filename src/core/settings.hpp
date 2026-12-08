@@ -27,8 +27,22 @@ struct AppSettings {
     int poll_ms = 2000;              // 1000 | 2000 | 5000 | 0
     bool pause_when_minimized = true;
     int max_processes = 160;         // 80 | 160 | 300 | 500
-    std::string default_tab = "processes"; // "processes" | "locks" | "ports" | "mcp"
+    std::string default_tab = "processes"; // "processes" | "hardware" | "locks" | "ports" | "mcp"
     std::string default_sort = "cpu";      // "cpu" | "ram" | "io" | "pid" | "name"
+
+    // Dashboard Widgets & Hardware Telemetry
+    bool kpi_cpu = true;
+    bool kpi_ram = true;
+    bool kpi_gpu = true;
+    bool kpi_disk = true;
+    bool kpi_net = false;
+    bool kpi_procs = true;
+    bool kpi_ports = true;
+    bool kpi_battery = false;
+    bool hw_gpu = true;
+    bool hw_disks = true;
+    bool hw_network = true;
+    bool hw_sensors = true;
 
     // Safety & Privacy
     bool confirm_kill = true;

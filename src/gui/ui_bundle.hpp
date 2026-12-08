@@ -45,6 +45,11 @@ inline std::string BuildUiHtml() {
   --toast-shadow: 0 10px 28px rgba(0, 0, 0, 0.48);
   --spark-cpu: #FAFAFA;
   --spark-ram: #38BDF8;
+  --spark-gpu: #A855F7;
+  --spark-disk: #F59E0B;
+  --spark-net: #10B981;
+  --violet: #A855F7;
+  --violet-soft: rgba(168, 85, 247, 0.14);
   --cyan: #38BDF8;
   --emerald: #10B981;
   --amber: #F59E0B;
@@ -95,6 +100,11 @@ inline std::string BuildUiHtml() {
   --toast-shadow: 0 10px 28px rgba(15, 23, 42, 0.14);
   --spark-cpu: #18181B;
   --spark-ram: #0284C7;
+  --spark-gpu: #7C3AED;
+  --spark-disk: #D97706;
+  --spark-net: #059669;
+  --violet: #7C3AED;
+  --violet-soft: rgba(124, 58, 237, 0.11);
   --cyan: #0284C7;
   --emerald: #059669;
   --amber: #D97706;
@@ -205,27 +215,43 @@ body.unfocused .brand { opacity: 0.72; }
 )CSS";
 
     static constexpr const char* kHeadCss2 = R"CSS(
-/* KPI Strip */
+/* KPI Strip (Customizable) */
 .kpi-strip {
-  display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px;
-  padding: 14px 20px 10px;
+  display: grid; grid-template-columns: repeat(var(--kpi-cols, 4), minmax(0, 1fr)); gap: 10px;
+  padding: 12px 20px 8px;
 }
+.kpi-strip.empty { display: none; }
 .kpi {
   background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
-  padding: 12px 14px; display: flex; align-items: center; justify-content: space-between;
-  gap: 10px; min-height: 76px; transition: border-color .15s;
+  padding: 11px 13px; display: flex; align-items: center; justify-content: space-between;
+  gap: 8px; min-height: 74px; min-width: 0; transition: border-color .15s, background .12s;
+  cursor: pointer;
 }
-.kpi:hover { border-color: var(--border-strong); }
+.kpi.hidden-kpi { display: none; }
+.kpi:hover { border-color: var(--border-strong); background: var(--surface-hover); }
+.kpi-info { min-width: 0; flex: 1; }
 .kpi-label {
-  font-family: var(--mono); font-size: 10.5px; color: var(--text-3);
-  text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 4px;
+  font-family: var(--mono); font-size: 10px; color: var(--text-3);
+  text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 3px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .kpi-val {
-  font-family: var(--mono); font-size: 21px; font-weight: 600;
+  font-family: var(--mono); font-size: 20px; font-weight: 600;
   font-variant-numeric: tabular-nums; letter-spacing: -0.03em;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.kpi-sub { font-size: 11.5px; color: var(--text-3); margin-top: 2px; font-variant-numeric: tabular-nums; }
-.spark { width: 108px; height: 42px; flex-shrink: 0; }
+.kpi-sub {
+  font-size: 11px; color: var(--text-3); margin-top: 2px; font-variant-numeric: tabular-nums;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.spark { width: 96px; height: 40px; flex-shrink: 0; }
+.kpi-strip.dense { gap: 8px; padding: 10px 20px 6px; }
+.kpi-strip.dense .kpi { padding: 9px 11px; min-height: 66px; gap: 6px; }
+.kpi-strip.dense .kpi-val { font-size: 18px; }
+.kpi-strip.dense .spark { width: 50px; height: 30px; }
+@media (max-width: 1080px) {
+  .kpi-strip.dense { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 
 /* Navigation + Search bar */
 .toolbar {
@@ -565,6 +591,70 @@ pre.code {
 }
 .toast.show { opacity: 1; transform: translateY(0); }
 .toast.err { border-color: rgba(255,77,0,0.5); color: var(--danger-text); }
+)CSS";
+
+    static constexpr const char* kHeadCss4 = R"CSS(
+/* Hardware Tab & Widget Grid */
+.pill.violet { color: var(--violet); background: var(--violet-soft); }
+.hw-top {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+}
+.hw-title { font-size: 15px; font-weight: 600; letter-spacing: -0.015em; }
+.hw-subtitle { font-family: var(--mono); font-size: 11px; color: var(--text-3); margin-top: 2px; }
+.hw-sec { display: flex; flex-direction: column; gap: 9px; }
+.hw-sec-hdr { display: flex; align-items: center; justify-content: space-between; }
+.hw-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.hw-grid-disks { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 12px; }
+@media (max-width: 960px) { .hw-grid-2 { grid-template-columns: 1fr; } }
+.hw-card {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 11px;
+  padding: 14px 16px; display: flex; flex-direction: column; gap: 11px;
+  transition: border-color .15s;
+}
+.hw-card:hover { border-color: var(--border-strong); }
+.hw-card-hdr { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.hw-card-name { font-size: 13.5px; font-weight: 600; color: var(--text); word-break: break-word; }
+.hw-card-meta { font-family: var(--mono); font-size: 11px; color: var(--text-3); margin-top: 2px; }
+.hw-big { font-family: var(--mono); font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; flex-shrink: 0; }
+.hw-badges { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 4px; }
+.hw-bar-wrap { display: flex; flex-direction: column; gap: 4px; }
+.hw-bar-lbl {
+  display: flex; justify-content: space-between; font-family: var(--mono);
+  font-size: 11px; color: var(--text-2); font-variant-numeric: tabular-nums;
+}
+.hw-bar { height: 6px; width: 100%; background: var(--mini-bar-bg); border-radius: 4px; overflow: hidden; }
+.hw-fill { height: 100%; border-radius: 4px; transition: width .25s ease; background: var(--text); }
+.hw-fill.ram { background: var(--cyan); }
+.hw-fill.gpu { background: var(--violet); }
+.hw-fill.disk { background: var(--amber); }
+.hw-fill.net { background: var(--emerald); }
+.hw-fill.high { background: var(--danger); }
+.hw-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(108px, 1fr)); gap: 7px; }
+.hw-stat {
+  background: var(--bg); border: 1px solid var(--border); border-radius: 7px; padding: 7px 9px;
+}
+.hw-stat-k { font-family: var(--mono); font-size: 9.8px; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.05em; }
+.hw-stat-v { font-family: var(--mono); font-size: 12.2px; font-weight: 600; margin-top: 2px; font-variant-numeric: tabular-nums; }
+.hw-vols { display: flex; gap: 6px; flex-wrap: wrap; }
+.hw-vol-chip {
+  font-family: var(--mono); font-size: 10.8px; color: var(--text-2);
+  background: var(--surface-2); border: 1px solid var(--border); border-radius: 6px;
+  padding: 3px 8px;
+}
+.hw-spark-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.hw-spark { width: 130px; height: 42px; flex-shrink: 0; }
+.widget-grid {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.widget-item {
+  padding: 11px 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  border-bottom: 1px solid var(--row-border); border-right: 1px solid var(--row-border);
+  transition: background .1s;
+}
+.widget-item:nth-child(2n) { border-right: none; }
+.widget-item:hover { background: var(--surface-hover); }
+.widget-item-name { font-size: 12.5px; font-weight: 500; color: var(--text); }
+.widget-item-sub { font-size: 11px; color: var(--text-3); margin-top: 1px; }
 </style>
 </head>
 )CSS";
@@ -587,7 +677,7 @@ pre.code {
         </g>
       </svg>
       <span class="brand-name">ProcRay</span>
-      <span class="badge" id="verBadge">v1.2.1</span>
+      <span class="badge" id="verBadge">v1.3.0</span>
       <button type="button" class="badge update-pill" id="updateBadge" style="display:none"></button>
       <span class="brand-org">ring3labs</span>
     </div>
@@ -617,35 +707,66 @@ pre.code {
     </div>
   </header>
 
-  <section class="kpi-strip">
-    <div class="kpi">
-      <div>
+  <section class="kpi-strip" id="kpiStrip">
+    <div class="kpi" data-kpi="cpu" id="kpiCpuCard">
+      <div class="kpi-info">
         <div class="kpi-label" data-i18n="kpi_cpu">CPU Load</div>
         <div class="kpi-val" id="kpiCpu">--%</div>
         <div class="kpi-sub" id="kpiCores">--</div>
       </div>
       <svg class="spark" id="sparkCpu" viewBox="0 0 108 42"></svg>
     </div>
-    <div class="kpi">
-      <div>
+    <div class="kpi" data-kpi="ram" id="kpiRamCard">
+      <div class="kpi-info">
         <div class="kpi-label" data-i18n="kpi_ram">Physical RAM</div>
         <div class="kpi-val" id="kpiRam">--%</div>
         <div class="kpi-sub" id="kpiRamSub">-- / -- GB</div>
       </div>
       <svg class="spark" id="sparkRam" viewBox="0 0 108 42"></svg>
     </div>
-    <div class="kpi">
-      <div>
+    <div class="kpi" data-kpi="gpu" id="kpiGpuCard">
+      <div class="kpi-info">
+        <div class="kpi-label" id="kpiGpuLbl" data-i18n="kpi_gpu">GPU</div>
+        <div class="kpi-val" id="kpiGpu">--%</div>
+        <div class="kpi-sub" id="kpiGpuSub">--</div>
+      </div>
+      <svg class="spark" id="sparkGpu" viewBox="0 0 108 42"></svg>
+    </div>
+    <div class="kpi" data-kpi="disk" id="kpiDiskCard">
+      <div class="kpi-info">
+        <div class="kpi-label" data-i18n="kpi_disk">Disks (SSD / HDD)</div>
+        <div class="kpi-val" id="kpiDisk">--%</div>
+        <div class="kpi-sub" id="kpiDiskSub">--</div>
+      </div>
+      <svg class="spark" id="sparkDisk" viewBox="0 0 108 42"></svg>
+    </div>
+    <div class="kpi hidden-kpi" data-kpi="net" id="kpiNetCard">
+      <div class="kpi-info">
+        <div class="kpi-label" data-i18n="kpi_net">Network</div>
+        <div class="kpi-val" id="kpiNet">--</div>
+        <div class="kpi-sub" id="kpiNetSub">--</div>
+      </div>
+      <svg class="spark" id="sparkNet" viewBox="0 0 108 42"></svg>
+    </div>
+    <div class="kpi" data-kpi="procs" id="kpiProcsCard">
+      <div class="kpi-info">
         <div class="kpi-label" data-i18n="kpi_procs">Processes</div>
         <div class="kpi-val" id="kpiProcs">--</div>
         <div class="kpi-sub" id="kpiHungSub">All GUI apps responsive</div>
       </div>
     </div>
-    <div class="kpi" style="cursor:pointer" id="kpiPortsCard">
-      <div>
+    <div class="kpi" data-kpi="ports" id="kpiPortsCard">
+      <div class="kpi-info">
         <div class="kpi-label" data-i18n="kpi_ports">Listening Ports</div>
         <div class="kpi-val" id="kpiPorts">--</div>
         <div class="kpi-sub" data-i18n="kpi_ports_sub">Click to open Port Radar →</div>
+      </div>
+    </div>
+    <div class="kpi hidden-kpi" data-kpi="battery" id="kpiBatteryCard">
+      <div class="kpi-info">
+        <div class="kpi-label" data-i18n="kpi_battery">Power &amp; Uptime</div>
+        <div class="kpi-val" id="kpiBattery">--</div>
+        <div class="kpi-sub" id="kpiBatterySub">--</div>
       </div>
     </div>
   </section>
@@ -653,6 +774,7 @@ pre.code {
   <nav class="toolbar">
     <div class="tabs">
       <button class="tab active" data-tab="processes"><span data-i18n="tab_processes">Processes</span> <span class="count" id="tabProcCount"></span></button>
+      <button class="tab" data-tab="hardware"><span data-i18n="tab_hardware">Hardware</span> <span class="count" id="tabHwCount"></span></button>
       <button class="tab" data-tab="locks"><span data-i18n="tab_locks">File Unlocker</span></button>
       <button class="tab" data-tab="ports"><span data-i18n="tab_ports">Port Radar</span> <span class="count" id="tabPortCount"></span></button>
       <button class="tab" data-tab="mcp"><span data-i18n="tab_mcp">AI / MCP</span></button>
@@ -757,6 +879,7 @@ pre.code {
                 <button class="btn sm" id="btnCopyCli" data-i18n="copy">Copy</button>
               </div>
               <pre class="code" id="cliCheatCode">procray ps --top 15 --sort ram
+procray hw --json
 procray port 3000 --json
 procray lock "D:\my-app\build" --json
 procray inspect 1234 --json
@@ -765,8 +888,9 @@ procray --mcp</pre>
             </div>
           </div>
           <div style="display:flex;flex-direction:column;gap:8px">
-            <div class="sec-title" data-i18n="mcp_tools_hdr">6 Built-In MCP Tools (Zero External Deps)</div>
+            <div class="sec-title" data-i18n="mcp_tools_hdr">7 Built-In MCP Tools (Zero External Deps)</div>
             <div class="tool-item"><div class="tool-name">get_system_overview</div><div class="tool-desc" data-i18n="mcp_t1">Live CPU %, RAM usage, hung GUI alerts, and top 10 consumers.</div></div>
+            <div class="tool-item"><div class="tool-name">get_hardware_telemetry</div><div class="tool-desc" data-i18n="mcp_t7">Live GPUs (load, VRAM, temp/power), SSD/NVMe/HDD drives, network &amp; power.</div></div>
             <div class="tool-item"><div class="tool-name">list_processes</div><div class="tool-desc" data-i18n="mcp_t2">Filter and sort processes by CPU, private RAM, or Disk I/O.</div></div>
             <div class="tool-item"><div class="tool-name">find_port_owner</div><div class="tool-desc" data-i18n="mcp_t3">Resolve which PID owns any TCP/UDP port (IPv4 &amp; IPv6).</div></div>
             <div class="tool-item"><div class="tool-name">find_file_locks</div><div class="tool-desc" data-i18n="mcp_t4">Restart Manager + module scan for locked files or build folders.</div></div>
@@ -776,10 +900,26 @@ procray --mcp</pre>
         </div>
       </div>
     </section>
+    <!-- TAB 5: HARDWARE -->
+)HTML";
+
+    static constexpr const char* kBodyHtmlHw = R"HTML(
+    <section class="view" id="view-hardware">
+      <div class="panel-pad" id="hwPanel">
+        <div class="hw-top">
+          <div>
+            <div class="hw-title" data-i18n="hw_title">Hardware Telemetry</div>
+            <div class="hw-subtitle" id="hwSummaryLine">--</div>
+          </div>
+          <button class="btn sm" id="btnCustomizeWidgets" data-i18n="hw_customize_btn">Customize Widgets ⚙</button>
+        </div>
+        <div id="hwContent" style="display:flex;flex-direction:column;gap:16px"></div>
+      </div>
+    </section>
 )HTML";
 
     static constexpr const char* kBodyHtml2 = R"HTML(
-    <!-- TAB 5: SETTINGS -->
+    <!-- TAB 6: SETTINGS -->
     <section class="view" id="view-settings">
       <div class="settings-shell">
         <aside class="settings-nav" id="settingsNav">
@@ -794,6 +934,12 @@ procray --mcp</pre>
             <span class="snav-left">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
               <span data-i18n="s_nav_appearance">Appearance &amp; Language</span>
+            </span>
+          </button>
+          <button class="snav-item" data-sec="sec-widgets">
+            <span class="snav-left">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+              <span data-i18n="s_nav_widgets">Hardware &amp; Widgets</span>
             </span>
           </button>
           <button class="snav-item" data-sec="sec-monitoring">
@@ -960,7 +1106,90 @@ procray --mcp</pre>
               </div>
             </div>
 
-            <!-- 3. MONITORING & PERFORMANCE -->
+            <!-- 3. HARDWARE & DASHBOARD WIDGETS -->
+)HTML";
+
+    static constexpr const char* kBodyHtmlWidgets = R"HTML(
+            <div class="s-section" id="sec-widgets">
+              <div class="s-sec-hdr">
+                <span class="s-sec-title" data-i18n="s_nav_widgets">Hardware &amp; Widgets</span>
+                <span class="s-sec-sub" data-i18n="s_widgets_sub">Choose visible dashboard cards &amp; hardware sensors</span>
+              </div>
+              <div class="s-card">
+                <div class="widget-grid">
+                  <div class="widget-item">
+                    <div><div class="widget-item-name" data-i18n="w_cpu">CPU Card</div><div class="widget-item-sub" data-i18n="w_cpu_sub">Load %, clock &amp; cores</div></div>
+                    <label class="switch"><input type="checkbox" data-setting="kpi_cpu"><span class="switch-track"></span></label>
+                  </div>
+                  <div class="widget-item">
+                    <div><div class="widget-item-name" data-i18n="w_ram">RAM Card</div><div class="widget-item-sub" data-i18n="w_ram_sub">Physical memory usage</div></div>
+                    <label class="switch"><input type="checkbox" data-setting="kpi_ram"><span class="switch-track"></span></label>
+                  </div>
+                  <div class="widget-item">
+                    <div><div class="widget-item-name" data-i18n="w_gpu">GPU Card</div><div class="widget-item-sub" data-i18n="w_gpu_sub">Load %, VRAM &amp; temp</div></div>
+                    <label class="switch"><input type="checkbox" data-setting="kpi_gpu"><span class="switch-track"></span></label>
+                  </div>
+                  <div class="widget-item">
+                    <div><div class="widget-item-name" data-i18n="w_disk">SSD / HDD Card</div><div class="widget-item-sub" data-i18n="w_disk_sub">Active % &amp; R/W speed</div></div>
+                    <label class="switch"><input type="checkbox" data-setting="kpi_disk"><span class="switch-track"></span></label>
+                  </div>
+                  <div class="widget-item">
+                    <div><div class="widget-item-name" data-i18n="w_net">Network Card</div><div class="widget-item-sub" data-i18n="w_net_sub">Live download &amp; upload</div></div>
+                    <label class="switch"><input type="checkbox" data-setting="kpi_net"><span class="switch-track"></span></label>
+                  </div>
+                  <div class="widget-item">
+                    <div><div class="widget-item-name" data-i18n="w_procs">Processes Card</div><div class="widget-item-sub" data-i18n="w_procs_sub">Total count &amp; freezes</div></div>
+                    <label class="switch"><input type="checkbox" data-setting="kpi_procs"><span class="switch-track"></span></label>
+                  </div>
+                  <div class="widget-item">
+                    <div><div class="widget-item-name" data-i18n="w_ports">Listening Ports Card</div><div class="widget-item-sub" data-i18n="w_ports_sub">Open sockets shortcut</div></div>
+                    <label class="switch"><input type="checkbox" data-setting="kpi_ports"><span class="switch-track"></span></label>
+                  </div>
+                  <div class="widget-item">
+                    <div><div class="widget-item-name" data-i18n="w_battery">Power &amp; Uptime Card</div><div class="widget-item-sub" data-i18n="w_battery_sub">Battery % / AC &amp; uptime</div></div>
+                    <label class="switch"><input type="checkbox" data-setting="kpi_battery"><span class="switch-track"></span></label>
+                  </div>
+                </div>
+                <div class="s-row">
+                  <div class="s-info">
+                    <div class="s-label" data-i18n="s_hw_gpu">Monitor GPUs (DXGI / PDH / NVML)</div>
+                    <div class="s-desc" data-i18n="s_hw_gpu_desc">Collect live GPU utilization, VRAM usage, and discrete/integrated adapter metrics.</div>
+                  </div>
+                  <div class="s-ctrl">
+                    <label class="switch"><input type="checkbox" data-setting="hw_gpu"><span class="switch-track"></span></label>
+                  </div>
+                </div>
+                <div class="s-row">
+                  <div class="s-info">
+                    <div class="s-label" data-i18n="s_hw_disks">Monitor SSD, NVMe &amp; HDD drives</div>
+                    <div class="s-desc" data-i18n="s_hw_disks_desc">Track per-drive active %, Read/Write speed, media type, and partition free space.</div>
+                  </div>
+                  <div class="s-ctrl">
+                    <label class="switch"><input type="checkbox" data-setting="hw_disks"><span class="switch-track"></span></label>
+                  </div>
+                </div>
+                <div class="s-row">
+                  <div class="s-info">
+                    <div class="s-label" data-i18n="s_hw_net">Monitor active network adapters</div>
+                    <div class="s-desc" data-i18n="s_hw_net_desc">Track live Ethernet and Wi-Fi throughput via GetIfTable2.</div>
+                  </div>
+                  <div class="s-ctrl">
+                    <label class="switch"><input type="checkbox" data-setting="hw_network"><span class="switch-track"></span></label>
+                  </div>
+                </div>
+                <div class="s-row">
+                  <div class="s-info">
+                    <div class="s-label" data-i18n="s_hw_sensors">Read temperatures, power &amp; clocks</div>
+                    <div class="s-desc" data-i18n="s_hw_sensors_desc">Show GPU °C / W / Fan / MHz (NVML) and NVMe/SATA drive temperature where supported.</div>
+                  </div>
+                  <div class="s-ctrl">
+                    <label class="switch"><input type="checkbox" data-setting="hw_sensors"><span class="switch-track"></span></label>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- 4. MONITORING & PERFORMANCE -->
             <div class="s-section" id="sec-monitoring">
               <div class="s-sec-hdr">
                 <span class="s-sec-title" data-i18n="s_nav_monitoring">Monitoring</span>
@@ -1012,6 +1241,7 @@ procray --mcp</pre>
                   <div class="s-ctrl">
                     <select class="s-select" data-setting="default_tab">
                       <option value="processes" data-i18n="tab_processes">Processes</option>
+                      <option value="hardware" data-i18n="tab_hardware">Hardware</option>
                       <option value="locks" data-i18n="tab_locks">File Unlocker</option>
                       <option value="ports" data-i18n="tab_ports">Port Radar</option>
                       <option value="mcp" data-i18n="tab_mcp">AI / MCP</option>
@@ -1087,7 +1317,7 @@ procray --mcp</pre>
                 <div class="upd-banner">
                   <div class="upd-top">
                     <div class="upd-meta">
-                      <span class="upd-ver" id="updCurrentVer">ProcRay v1.2.1</span>
+                      <span class="upd-ver" id="updCurrentVer">ProcRay v1.3.0</span>
                       <span class="pill muted" id="updStatusPill" data-i18n="upd_idle">Ready to check</span>
                     </div>
                     <div class="upd-actions">
@@ -1162,7 +1392,7 @@ procray --mcp</pre>
                       </g>
                     </svg>
                     <div>
-                      <div class="about-title" id="aboutTitle">ProcRay v1.2.1 · ring3labs</div>
+                      <div class="about-title" id="aboutTitle">ProcRay v1.3.0 · ring3labs</div>
                       <div class="about-sub" data-i18n="s_about_meta">Native Windows x64 C++20 · Pure Ring 3 · Zero Telemetry · MIT License</div>
                     </div>
                   </div>
@@ -1205,7 +1435,7 @@ procray --mcp</pre>
       privacy_btn: 'Privacy', privacy_title: 'Mask Windows username in file paths',
       pause: 'Pause', kpi_cpu: 'CPU Load', kpi_ram: 'Physical RAM', kpi_procs: 'Processes',
       kpi_ports: 'Listening Ports', kpi_ports_sub: 'Click to open Port Radar →',
-      logical_cores: '{n} logical cores', all_responsive: 'All GUI apps responsive',
+      logical_cores: '{n} cores', all_responsive: 'All GUI apps responsive',
       apps_frozen: '{n} app(s) not responding', frozen_badge: '{n} FROZEN',
       tab_processes: 'Processes', tab_locks: 'File Unlocker', tab_ports: 'Port Radar',
       tab_mcp: 'AI / MCP', tab_settings: 'Settings',
@@ -1332,9 +1562,9 @@ procray --mcp</pre>
       elevated_title: 'Запущено с правами администратора',
       elevate_title: 'Перезапустить ProcRay от имени администратора',
       privacy_btn: 'Приватность', privacy_title: 'Скрыть имя пользователя Windows в путях',
-      pause: 'Пауза', kpi_cpu: 'Нагрузка ЦП', kpi_ram: 'Оперативная память', kpi_procs: 'Процессы',
+      pause: 'Пауза', kpi_cpu: 'Нагрузка ЦП', kpi_ram: 'Память (ОЗУ)', kpi_procs: 'Процессы',
       kpi_ports: 'Открытые порты', kpi_ports_sub: 'Открыть Радар портов →',
-      logical_cores: '{n} логич. ядер', all_responsive: 'Все окна отвечают',
+      logical_cores: '{n} ядер', all_responsive: 'Все окна отвечают',
       apps_frozen: 'Зависло приложений: {n}', frozen_badge: 'ЗАВИСЛО: {n}',
       tab_processes: 'Процессы', tab_locks: 'Разблокировка', tab_ports: 'Радар портов',
       tab_mcp: 'AI / MCP', tab_settings: 'Настройки',
@@ -1599,6 +1829,91 @@ procray --mcp</pre>
   });
 )JS";
 
+    static constexpr const char* kI18nJsHw = R"JS(
+  Object.assign(I18N.en, {
+    tab_hardware: 'Hardware', kpi_gpu: 'GPU', kpi_disk: 'Disks', kpi_net: 'Network',
+    kpi_battery: 'Power & Uptime', search_hw_ph: 'Filter GPU, SSD, HDD, or adapter...',
+    hw_sum_disks: '{n} Drives', hw_sum_net: '{n} Net',
+    mcp_tools_hdr: '7 Built-In MCP Tools (Zero External Deps)',
+    mcp_t7: 'Live GPUs (load, VRAM, temp/power), SSD/NVMe/HDD drives, network & power.',
+    hw_title: 'Hardware Telemetry', hw_customize_btn: 'Customize Widgets ⚙',
+    hw_sec_cpu: 'Processor & Memory', hw_sec_gpu: 'Graphics (GPU)',
+    hw_sec_disks: 'Storage — SSD, NVMe & HDD', hw_sec_net: 'Network & Power',
+    hw_uptime: 'Uptime', hw_clock: 'Clock', hw_commit: 'Commit / Pagefile',
+    hw_vram: 'Dedicated VRAM', hw_shared_vram: 'Shared GPU RAM', hw_temp: 'Temp',
+    hw_power: 'Power', hw_fan: 'Fan', hw_active: 'Active', hw_read: 'Read', hw_write: 'Write',
+    hw_capacity: 'Capacity', hw_free: 'free', hw_dl: 'Download', hw_ul: 'Upload',
+    hw_total_rx: 'Total ↓', hw_total_tx: 'Total ↑', hw_link: 'Link',
+    hw_ac_power: 'AC Power', hw_charging: 'Charging', hw_on_battery: 'On Battery',
+    hw_disabled: 'Disabled in Settings → Hardware & Widgets.',
+    hw_none_gpu: 'No hardware GPU adapter detected.',
+    hw_none_disk: 'No fixed storage drives detected.',
+    hw_none_net: 'No active physical network adapters.',
+    hw_no_match: 'No hardware devices match this filter.',
+    s_nav_widgets: 'Hardware & Widgets',
+    s_widgets_sub: 'Choose visible dashboard cards & hardware sensors',
+    w_cpu: 'CPU Card', w_cpu_sub: 'Load %, clock & cores',
+    w_ram: 'RAM Card', w_ram_sub: 'Physical memory usage',
+    w_gpu: 'GPU Card', w_gpu_sub: 'Load %, VRAM & temp',
+    w_disk: 'SSD / HDD Card', w_disk_sub: 'Active % & R/W speed',
+    w_net: 'Network Card', w_net_sub: 'Live download & upload',
+    w_procs: 'Processes Card', w_procs_sub: 'Total count & freezes',
+    w_ports: 'Listening Ports Card', w_ports_sub: 'Open sockets shortcut',
+    w_battery: 'Power & Uptime Card', w_battery_sub: 'Battery % / AC & uptime',
+    s_hw_gpu: 'Monitor GPUs (DXGI / PDH / NVML)',
+    s_hw_gpu_desc: 'Collect live GPU utilization, VRAM usage, and discrete/integrated adapter metrics.',
+    s_hw_disks: 'Monitor SSD, NVMe & HDD drives',
+    s_hw_disks_desc: 'Track per-drive active %, Read/Write speed, media type, and partition free space.',
+    s_hw_net: 'Monitor active network adapters',
+    s_hw_net_desc: 'Track live Ethernet and Wi-Fi throughput via GetIfTable2.',
+    s_hw_sensors: 'Read temperatures, power & clocks',
+    s_hw_sensors_desc: 'Show GPU °C / W / Fan / MHz (NVML) and NVMe/SATA drive temperature where supported.'
+  });
+  Object.assign(I18N.ru, {
+    tab_hardware: 'Железо', kpi_gpu: 'Видеокарта', kpi_disk: 'Диски', kpi_net: 'Сеть',
+    kpi_battery: 'Питание и аптайм', search_hw_ph: 'Поиск GPU, SSD, HDD или сетевого адаптера...',
+    hw_sum_disks: 'Дисков: {n}', hw_sum_net: 'Сеть: {n}',
+    mcp_tools_hdr: '7 встроенных MCP-инструментов (без зависимостей)',
+    mcp_t7: 'Телеметрия железа: видеокарты (загрузка, VRAM, °C/Вт), SSD/NVMe/HDD, сеть и питание.',
+    hw_title: 'Аппаратный мониторинг', hw_customize_btn: 'Настроить виджеты ⚙',
+    hw_sec_cpu: 'Процессор и память', hw_sec_gpu: 'Видеокарты (GPU)',
+    hw_sec_disks: 'Накопители — SSD, NVMe и HDD', hw_sec_net: 'Сеть и питание',
+    hw_uptime: 'Аптайм', hw_clock: 'Частота', hw_commit: 'Файл подкачки / Commit',
+    hw_vram: 'Видеопамять (VRAM)', hw_shared_vram: 'Общая память GPU', hw_temp: 'Температура',
+    hw_power: 'Питание', hw_fan: 'Кулер', hw_active: 'Активность', hw_read: 'Чтение', hw_write: 'Запись',
+    hw_capacity: 'Занято', hw_free: 'свободно', hw_dl: 'Скачивание', hw_ul: 'Отдача',
+    hw_total_rx: 'Всего ↓', hw_total_tx: 'Всего ↑', hw_link: 'Канал',
+    hw_ac_power: 'От сети (AC)', hw_charging: 'Заряжается', hw_on_battery: 'От батареи',
+    hw_disabled: 'Отключено в Настройках → Железо и виджеты.',
+    hw_none_gpu: 'Аппаратная видеокарта не обнаружена.',
+    hw_none_disk: 'Физические накопители не найдены.',
+    hw_none_net: 'Нет активных физических сетевых адаптеров.',
+    hw_no_match: 'По этому фильтру устройства не найдены.',
+    s_nav_widgets: 'Железо и виджеты',
+    s_widgets_sub: 'Настройка карточек верхней панели и датчиков железа',
+    w_cpu: 'Карточка ЦП', w_cpu_sub: 'Загрузка %, частота и ядра',
+    w_ram: 'Карточка ОЗУ', w_ram_sub: 'Использование памяти',
+    w_gpu: 'Карточка GPU', w_gpu_sub: 'Загрузка %, VRAM и °C',
+    w_disk: 'Карточка SSD / HDD', w_disk_sub: 'Активность % и R/W',
+    w_net: 'Карточка Сети', w_net_sub: 'Скорость ↓ / ↑ в реальном времени',
+    w_procs: 'Карточка Процессов', w_procs_sub: 'Счётчик и зависания',
+    w_ports: 'Карточка Портов', w_ports_sub: 'Быстрый переход к сокетам',
+    w_battery: 'Питание и аптайм', w_battery_sub: 'Батарея / AC и время работы',
+    s_hw_gpu: 'Мониторинг видеокарт (DXGI / PDH / NVML)',
+    s_hw_gpu_desc: 'Собирает загрузку GPU, объём занятой VRAM и данные дискретных/встроенных видеокарт.',
+    s_hw_disks: 'Мониторинг накопителей SSD, NVMe и HDD',
+    s_hw_disks_desc: 'Показывает активность %, скорость чтения/записи, тип диска и свободное место на разделах.',
+    s_hw_net: 'Мониторинг активных сетевых адаптеров',
+    s_hw_net_desc: 'Отслеживает реальную скорость Ethernet и Wi-Fi через Win32 GetIfTable2.',
+    s_hw_sensors: 'Считывать температуры, мощность и частоты',
+    s_hw_sensors_desc: 'Показывает °C / Вт / кулер / МГц видеокарты (NVML) и температуру NVMe/SATA дисков.'
+  });
+  Object.assign(I18N.uk, { tab_hardware: 'Залізо', kpi_gpu: 'Відеокарта', kpi_disk: 'Диски (SSD / HDD)', kpi_net: 'Мережа', kpi_battery: 'Живлення', s_nav_widgets: 'Залізо та віджети', hw_title: 'Апаратний моніторинг', hw_customize_btn: 'Налаштувати віджети ⚙' });
+  Object.assign(I18N.de, { tab_hardware: 'Hardware', kpi_gpu: 'GPU', kpi_disk: 'Laufwerke (SSD / HDD)', kpi_net: 'Netzwerk', kpi_battery: 'Energie & Laufzeit', s_nav_widgets: 'Hardware & Widgets', hw_title: 'Hardware-Telemetrie', hw_customize_btn: 'Widgets anpassen ⚙' });
+  Object.assign(I18N.es, { tab_hardware: 'Hardware', kpi_gpu: 'GPU', kpi_disk: 'Discos (SSD / HDD)', kpi_net: 'Red', kpi_battery: 'Energía y tiempo', s_nav_widgets: 'Hardware y widgets', hw_title: 'Telemetría de hardware', hw_customize_btn: 'Personalizar widgets ⚙' });
+  Object.assign(I18N.zh, { tab_hardware: '硬件', kpi_gpu: '显卡 GPU', kpi_disk: '硬盘 (SSD / HDD)', kpi_net: '网络', kpi_battery: '电源与运行时间', s_nav_widgets: '硬件与小组件', hw_title: '硬件监控', hw_customize_btn: '自定义卡片 ⚙' });
+)JS";
+
     static constexpr const char* kScriptJs1 = R"JS(
   const send = (obj) => window.chrome?.webview?.postMessage(obj);
   const $ = (id) => document.getElementById(id);
@@ -1607,7 +1922,7 @@ procray --mcp</pre>
   const LANG_NAMES = { en: 'English', ru: 'Русский', uk: 'Українська', de: 'Deutsch', es: 'Español', zh: '简体中文' };
 
   const state = {
-    version: '1.2.1',
+    version: '1.3.0',
     tab: 'processes',
     sortBy: 'cpu',
     filter: '',
@@ -1627,7 +1942,11 @@ procray --mcp</pre>
     resetTimer: null,
     cpuHist: [],
     ramHist: [],
+    gpuHist: [],
+    diskHist: [],
+    netHist: [],
     lastSnap: null,
+    lastHw: null,
     lastListeningPorts: null,
     lastLocks: null,
     lastInspect: null,
@@ -1656,6 +1975,18 @@ procray --mcp</pre>
       max_processes: 160,
       default_tab: 'processes',
       default_sort: 'cpu',
+      kpi_cpu: true,
+      kpi_ram: true,
+      kpi_gpu: true,
+      kpi_disk: true,
+      kpi_net: false,
+      kpi_procs: true,
+      kpi_ports: true,
+      kpi_battery: false,
+      hw_gpu: true,
+      hw_disks: true,
+      hw_network: true,
+      hw_sensors: true,
       confirm_kill: true,
       privacy_mode: false,
       auto_check_updates: true,
@@ -1757,7 +2088,9 @@ procray --mcp</pre>
   }
 
   function updateSearchPlaceholder() {
-    $('globalSearch').placeholder = state.tab === 'settings' ? t('search_settings_ph') : t('search_ph');
+    if (state.tab === 'settings') $('globalSearch').placeholder = t('search_settings_ph');
+    else if (state.tab === 'hardware') $('globalSearch').placeholder = t('search_hw_ph');
+    else $('globalSearch').placeholder = t('search_ph');
   }
 
   function renderWinControls() {
@@ -1782,7 +2115,7 @@ procray --mcp</pre>
     renderPrivilegeControls();
     renderSettingsDynamicDescriptions();
     renderUpdateUi();
-    if (state.lastSnap) renderSnapshot(state.lastSnap, state.lastListeningPorts, false);
+    if (state.lastSnap) renderSnapshot(state.lastSnap, state.lastListeningPorts, false, state.lastHw);
     if (state.tab === 'ports' || state.allPorts.length) renderPorts();
     if (state.lastLocks) renderLocks(state.lastLocks);
     if (state.lastInspect && $('drawer').classList.contains('open')) renderDrawer(state.lastInspect);
@@ -1856,8 +2189,13 @@ procray --mcp</pre>
     }
 
     applyTranslations();
+    applyKpiVisibility();
     renderSpark('sparkCpu', state.cpuHist, cssVar('--spark-cpu') || '#FAFAFA');
     renderSpark('sparkRam', state.ramHist, cssVar('--spark-ram') || '#38BDF8');
+    renderSpark('sparkGpu', state.gpuHist, cssVar('--spark-gpu') || '#A855F7');
+    renderSpark('sparkDisk', state.diskHist, cssVar('--spark-disk') || '#F59E0B');
+    renderSpark('sparkNet', state.netHist, cssVar('--spark-net') || '#10B981');
+    if (state.lastHw) renderHardwareTab();
     resetTimer();
   }
 
@@ -1875,6 +2213,7 @@ procray --mcp</pre>
     if (shouldPausePolling()) return;
     send({
       action: 'snapshot',
+      tab: state.tab,
       filter: state.tab === 'processes' ? state.filter : '',
       sort_by: state.sortBy,
       limit: state.settings.max_processes || 160
@@ -1921,7 +2260,8 @@ procray --mcp</pre>
     document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
     document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + tab));
     updateSearchPlaceholder();
-    if (tab === 'processes') requestSnapshot();
+    if (tab === 'processes' || tab === 'hardware') requestSnapshot();
+    if (tab === 'hardware' && state.lastHw) renderHardwareTab();
     if (tab === 'ports') requestPorts();
     if (tab === 'mcp') updateMcpConfig();
     if (tab === 'settings') {
@@ -1935,16 +2275,19 @@ procray --mcp</pre>
     }
   }
 
-  function renderSnapshot(snap, listeningPorts, recordHist = true) {
+  function renderSnapshot(snap, listeningPorts, recordHist = true, hw = null) {
     state.lastSnap = snap;
+    if (hw && typeof hw === 'object') state.lastHw = hw;
     if (typeof listeningPorts === 'number') state.lastListeningPorts = listeningPorts;
 
     const cpu = Number(snap.total_cpu_percent || 0);
     const ram = Number(snap.ram_percent || 0);
     $('kpiCpu').textContent = cpu.toFixed(1) + '%';
-    $('kpiCores').textContent = t('logical_cores', { n: snap.logical_cores || 1 });
+    const clkMhz = state.lastHw?.cpu_clock_mhz || 0;
+    const clkTxt = clkMhz > 0 ? ` · ${(clkMhz / 1000).toFixed(1)} GHz` : '';
+    $('kpiCores').textContent = t('logical_cores', { n: snap.logical_cores || 1 }) + clkTxt;
     $('kpiRam').textContent = ram.toFixed(1) + '%';
-    $('kpiRamSub').textContent = `${fmtBytes(snap.used_ram_bytes)} / ${fmtBytes(snap.total_ram_bytes)}`;
+    $('kpiRamSub').textContent = `${(snap.used_ram_bytes / 1073741824).toFixed(1)}/${(snap.total_ram_bytes / 1073741824).toFixed(0)} GB`;
     $('kpiProcs').textContent = String(snap.process_count || 0);
     $('tabProcCount').textContent = String(snap.process_count || 0);
     if (typeof state.lastListeningPorts === 'number') {
@@ -1964,6 +2307,9 @@ procray --mcp</pre>
     }
     renderSpark('sparkCpu', state.cpuHist, cssVar('--spark-cpu') || '#FAFAFA');
     renderSpark('sparkRam', state.ramHist, cssVar('--spark-ram') || '#38BDF8');
+
+    renderHardwareKpis(recordHist);
+    if (state.tab === 'hardware') renderHardwareTab();
 
     const rows = (snap.processes || []).map(p => {
       const cpuCls = p.cpu_percent >= 25 ? 'high' : (p.cpu_percent >= 8 ? 'med' : '');
@@ -2091,6 +2437,324 @@ procray --mcp</pre>
   }
 )JS";
 
+    static constexpr const char* kScriptJsHw = R"JS(
+  function fmtRate(bps) {
+    if (!bps || bps <= 0) return '0 B/s';
+    if (bps >= 1073741824) return (bps / 1073741824).toFixed(2) + ' GB/s';
+    if (bps >= 1048576) return (bps / 1048576).toFixed(1) + ' MB/s';
+    if (bps >= 1024) return (bps / 1024).toFixed(0) + ' KB/s';
+    return bps + ' B/s';
+  }
+
+  function fmtLinkSpeed(bps) {
+    if (!bps || bps <= 0) return '—';
+    if (bps >= 1000000000) return (bps / 1000000000).toFixed(bps % 1000000000 === 0 ? 0 : 1) + ' Gbps';
+    if (bps >= 1000000) return Math.round(bps / 1000000) + ' Mbps';
+    return Math.round(bps / 1000) + ' Kbps';
+  }
+
+  function fmtUptime(sec) {
+    sec = Math.max(0, Math.floor(sec || 0));
+    const d = Math.floor(sec / 86400);
+    const h = Math.floor((sec % 86400) / 3600);
+    const m = Math.floor((sec % 3600) / 60);
+    if (d > 0) return `${d}d ${String(h).padStart(2, '0')}h ${String(m).padStart(2, '0')}m`;
+    return `${h}h ${String(m).padStart(2, '0')}m`;
+  }
+
+  function applyKpiVisibility() {
+    const s = state.settings;
+    const map = {
+      cpu: !!s.kpi_cpu,
+      ram: !!s.kpi_ram,
+      gpu: !!s.kpi_gpu && !!s.hw_gpu,
+      disk: !!s.kpi_disk && !!s.hw_disks,
+      net: !!s.kpi_net && !!s.hw_network,
+      procs: !!s.kpi_procs,
+      ports: !!s.kpi_ports,
+      battery: !!s.kpi_battery
+    };
+    let visible = 0;
+    document.querySelectorAll('#kpiStrip .kpi[data-kpi]').forEach(el => {
+      const show = !!map[el.dataset.kpi];
+      el.classList.toggle('hidden-kpi', !show);
+      if (show) visible++;
+    });
+    const strip = $('kpiStrip');
+    strip.classList.toggle('empty', visible === 0);
+    strip.classList.toggle('dense', visible >= 5);
+    const cols = visible === 0 ? 1 : (visible <= 6 ? visible : 4);
+    strip.style.setProperty('--kpi-cols', String(cols));
+  }
+
+  function renderHardwareKpis(recordHist = true) {
+    const hw = state.lastHw;
+    if (!hw) return;
+
+    const gpus = hw.gpus || [];
+    const disks = hw.disks || [];
+    const nets = hw.net_adapters || [];
+    const totalHw = gpus.length + disks.length;
+    $('tabHwCount').textContent = totalHw > 0 ? String(totalHw) : '';
+
+    // GPU KPI
+    if (gpus.length) {
+      const g = gpus[0];
+      const u = Number(g.utilization_percent || 0);
+      $('kpiGpu').textContent = u.toFixed(0) + '%';
+      const vramPart = g.vram_total_bytes > 0
+        ? `${(g.vram_used_bytes / 1073741824).toFixed(1)}/${(g.vram_total_bytes / 1073741824).toFixed(0)} GB`
+        : g.name;
+      const tempPart = (state.settings.hw_sensors && g.has_temp) ? ` · ${g.temp_c}°C` : '';
+      $('kpiGpuSub').textContent = vramPart + tempPart;
+      $('kpiGpuSub').title = g.name;
+      if (recordHist) { state.gpuHist.push(u); if (state.gpuHist.length > 40) state.gpuHist.shift(); }
+    } else {
+      $('kpiGpu').textContent = '—';
+      $('kpiGpuSub').textContent = state.settings.hw_gpu ? t('hw_none_gpu') : t('hw_disabled');
+    }
+    renderSpark('sparkGpu', state.gpuHist, cssVar('--spark-gpu') || '#A855F7');
+
+    // Disks KPI
+    if (disks.length) {
+      const act = Number(hw.max_disk_active_percent || 0);
+      $('kpiDisk').textContent = act.toFixed(0) + '%';
+      const rw = (hw.total_disk_read_bps || 0) + (hw.total_disk_write_bps || 0);
+      if (rw > 4096) {
+        $('kpiDiskSub').textContent = `R ${fmtRate(hw.total_disk_read_bps)} · W ${fmtRate(hw.total_disk_write_bps)}`;
+      } else {
+        const parts = [];
+        if (hw.ssd_count > 0) parts.push(`${hw.ssd_count} SSD`);
+        if (hw.hdd_count > 0) parts.push(`${hw.hdd_count} HDD`);
+        $('kpiDiskSub').textContent = parts.length ? parts.join(' · ') : `${disks.length} drive(s)`;
+      }
+      if (recordHist) { state.diskHist.push(act); if (state.diskHist.length > 40) state.diskHist.shift(); }
+    } else {
+      $('kpiDisk').textContent = '—';
+      $('kpiDiskSub').textContent = state.settings.hw_disks ? t('hw_none_disk') : t('hw_disabled');
+    }
+    renderSpark('sparkDisk', state.diskHist, cssVar('--spark-disk') || '#F59E0B');
+
+    // Network KPI
+    const rx = Number(hw.total_net_rx_bps || 0);
+    const tx = Number(hw.total_net_tx_bps || 0);
+    $('kpiNet').textContent = `↓ ${fmtRate(rx)}`;
+    $('kpiNetSub').textContent = nets.length
+      ? `↑ ${fmtRate(tx)} · ${nets[0].name}`
+      : (state.settings.hw_network ? t('hw_none_net') : t('hw_disabled'));
+    if (recordHist) {
+      const netPct = Math.min(100, Math.log10(1 + (rx + tx) / 1024) * 20);
+      state.netHist.push(netPct); if (state.netHist.length > 40) state.netHist.shift();
+    }
+    renderSpark('sparkNet', state.netHist, cssVar('--spark-net') || '#10B981');
+
+    // Power & Uptime KPI
+    const pwr = hw.power || {};
+    if (pwr.has_battery) {
+      $('kpiBattery').textContent = `${pwr.percent}%`;
+      $('kpiBatterySub').textContent = `${pwr.charging ? t('hw_charging') : t('hw_on_battery')} · ${fmtUptime(hw.uptime_seconds)}`;
+    } else {
+      $('kpiBattery').textContent = fmtUptime(hw.uptime_seconds);
+      $('kpiBatterySub').textContent = t('hw_ac_power');
+    }
+  }
+
+  function renderHardwareTab() {
+    const hw = state.lastHw;
+    const snap = state.lastSnap;
+    const root = $('hwContent');
+    if (!hw || !snap) {
+      root.innerHTML = '<div class="empty-box">Loading hardware telemetry...</div>';
+      return;
+    }
+
+    const q = state.tab === 'hardware' ? state.filter.trim().toLowerCase() : '';
+    const matches = (text) => !q || String(text || '').toLowerCase().includes(q);
+    const gpus = hw.gpus || [];
+    const disks = hw.disks || [];
+    const nets = hw.net_adapters || [];
+    const pwr = hw.power || {};
+
+    $('hwSummaryLine').textContent = `${hw.cpu_name || 'CPU'} · ${gpus.length} GPU · ${t('hw_sum_disks', { n: disks.length })} · ${t('hw_sum_net', { n: nets.length })} · ${t('hw_uptime')} ${fmtUptime(hw.uptime_seconds)}`;
+
+    const html = [];
+
+    // 1. CPU & Memory section
+    const cpuMatch = matches(hw.cpu_name + ' cpu processor ram memory commit');
+    if (cpuMatch) {
+      const cpuPct = Number(snap.total_cpu_percent || 0);
+      const ramPct = Number(snap.ram_percent || 0);
+      const commitPct = hw.commit_limit_bytes > 0 ? Math.min(100, (hw.commit_used_bytes / hw.commit_limit_bytes) * 100) : 0;
+      const clkStr = hw.cpu_clock_mhz > 0 ? `${(hw.cpu_clock_mhz / 1000).toFixed(2)} GHz` : '—';
+      const maxClkStr = hw.cpu_max_clock_mhz > 0 ? ` / ${(hw.cpu_max_clock_mhz / 1000).toFixed(2)} GHz` : '';
+      html.push(`<div class="hw-sec">
+        <div class="sec-title">${esc(t('hw_sec_cpu'))}</div>
+        <div class="hw-grid-2">
+          <div class="hw-card">
+            <div class="hw-card-hdr">
+              <div>
+                <div class="hw-badges"><span class="pill muted">CPU</span><span class="pill ok">${esc(t('logical_cores', { n: snap.logical_cores || 1 }))}</span></div>
+                <div class="hw-card-name">${esc(hw.cpu_name || 'CPU')}</div>
+              </div>
+              <div class="hw-big">${cpuPct.toFixed(1)}%</div>
+            </div>
+            <div class="hw-bar"><div class="hw-fill ${cpuPct >= 85 ? 'high' : ''}" style="width:${Math.min(100, cpuPct).toFixed(1)}%"></div></div>
+            <div class="hw-stats">
+              <div class="hw-stat"><div class="hw-stat-k">${esc(t('hw_clock'))}</div><div class="hw-stat-v">${esc(clkStr + maxClkStr)}</div></div>
+              <div class="hw-stat"><div class="hw-stat-k">${esc(t('hw_uptime'))}</div><div class="hw-stat-v">${esc(fmtUptime(hw.uptime_seconds))}</div></div>
+              <div class="hw-stat"><div class="hw-stat-k">${esc(t('kpi_procs'))}</div><div class="hw-stat-v">${snap.process_count || 0}</div></div>
+            </div>
+          </div>
+          <div class="hw-card">
+            <div class="hw-card-hdr">
+              <div>
+                <div class="hw-badges"><span class="pill estab">RAM</span><span class="pill ${pwr.has_battery ? (pwr.charging ? 'ok' : 'warn') : 'muted'}">${pwr.has_battery ? `${pwr.percent}% ${esc(pwr.charging ? t('hw_charging') : t('hw_on_battery'))}` : esc(t('hw_ac_power'))}</span></div>
+                <div class="hw-card-name">${esc(t('kpi_ram'))}</div>
+              </div>
+              <div class="hw-big">${ramPct.toFixed(1)}%</div>
+            </div>
+            <div class="hw-bar-wrap">
+              <div class="hw-bar-lbl"><span>${fmtBytes(snap.used_ram_bytes)}</span><span>${fmtBytes(snap.total_ram_bytes)}</span></div>
+              <div class="hw-bar"><div class="hw-fill ${ramPct >= 90 ? 'high' : 'ram'}" style="width:${Math.min(100, ramPct).toFixed(1)}%"></div></div>
+            </div>
+            <div class="hw-bar-wrap">
+              <div class="hw-bar-lbl"><span>${esc(t('hw_commit'))}</span><span>${fmtBytes(hw.commit_used_bytes)} / ${fmtBytes(hw.commit_limit_bytes)}</span></div>
+              <div class="hw-bar"><div class="hw-fill ram" style="opacity:0.65;width:${commitPct.toFixed(1)}%"></div></div>
+            </div>
+          </div>
+        </div>
+      </div>`);
+    }
+
+    // 2. Graphics (GPUs)
+    const filtGpus = gpus.filter(g => matches(`${g.name} ${g.vendor} gpu graphics vram video`));
+    if (!q || filtGpus.length) {
+      let gpuBody = '';
+      if (!state.settings.hw_gpu) {
+        gpuBody = `<div class="empty-box">${esc(t('hw_disabled'))}</div>`;
+      } else if (!filtGpus.length) {
+        gpuBody = `<div class="empty-box">${esc(t('hw_none_gpu'))}</div>`;
+      } else {
+        gpuBody = `<div class="${filtGpus.length > 1 ? 'hw-grid-2' : ''}" style="display:grid;gap:12px">${filtGpus.map(g => {
+          const u = Number(g.utilization_percent || 0);
+          const vramPct = g.vram_total_bytes > 0 ? Math.min(100, (g.vram_used_bytes / g.vram_total_bytes) * 100) : 0;
+          const tempCls = g.temp_c >= 82 ? 'frozen' : (g.temp_c >= 68 ? 'warn' : 'ok');
+          const chips = [];
+          if (state.settings.hw_sensors && g.has_temp) chips.push(`<span class="pill ${tempCls}">${g.temp_c}°C</span>`);
+          if (state.settings.hw_sensors && g.has_power) chips.push(`<span class="pill muted">${Number(g.power_watts).toFixed(0)} W</span>`);
+          if (state.settings.hw_sensors && g.has_fan) chips.push(`<span class="pill muted">${esc(t('hw_fan'))} ${g.fan_percent}%</span>`);
+          if (state.settings.hw_sensors && g.has_clock) chips.push(`<span class="pill muted">${g.clock_mhz} MHz</span>`);
+          return `<div class="hw-card">
+            <div class="hw-card-hdr">
+              <div>
+                <div class="hw-badges"><span class="pill violet">${esc(g.vendor || 'GPU')}</span>${chips.join('')}</div>
+                <div class="hw-card-name">${esc(g.name)}</div>
+              </div>
+              <div class="hw-big">${u.toFixed(0)}%</div>
+            </div>
+            <div class="hw-bar"><div class="hw-fill ${u >= 90 ? 'high' : 'gpu'}" style="width:${Math.min(100, u).toFixed(1)}%"></div></div>
+            ${g.vram_total_bytes > 0 ? `<div class="hw-bar-wrap">
+              <div class="hw-bar-lbl"><span>${esc(t('hw_vram'))}</span><span>${fmtBytes(g.vram_used_bytes)} / ${fmtBytes(g.vram_total_bytes)} (${vramPct.toFixed(0)}%)</span></div>
+              <div class="hw-bar"><div class="hw-fill ${vramPct >= 92 ? 'high' : 'ram'}" style="width:${vramPct.toFixed(1)}%"></div></div>
+            </div>` : ''}
+            <div class="hw-stats">
+              <div class="hw-stat"><div class="hw-stat-k">${esc(t('hw_shared_vram'))}</div><div class="hw-stat-v">${fmtBytes(g.shared_total_bytes)}</div></div>
+              ${state.settings.hw_sensors && g.has_temp ? `<div class="hw-stat"><div class="hw-stat-k">${esc(t('hw_temp'))}</div><div class="hw-stat-v">${g.temp_c} °C</div></div>` : ''}
+              ${state.settings.hw_sensors && g.has_power ? `<div class="hw-stat"><div class="hw-stat-k">${esc(t('hw_power'))}</div><div class="hw-stat-v">${Number(g.power_watts).toFixed(1)} W</div></div>` : ''}
+              ${state.settings.hw_sensors && g.has_clock ? `<div class="hw-stat"><div class="hw-stat-k">${esc(t('hw_clock'))}</div><div class="hw-stat-v">${g.clock_mhz} MHz</div></div>` : ''}
+            </div>
+          </div>`;
+        }).join('')}</div>`;
+      }
+      html.push(`<div class="hw-sec"><div class="sec-title">${esc(t('hw_sec_gpu'))} (${filtGpus.length})</div>${gpuBody}</div>`);
+    }
+
+    // 3. Storage — SSD, NVMe & HDD
+)JS";
+
+    static constexpr const char* kScriptJsHw2 = R"JS(
+    const filtDisks = disks.filter(d => matches(`${d.model} ${d.media_type} ${d.bus_type} ${d.letters} ssd hdd nvme disk storage`));
+    if (!q || filtDisks.length) {
+      let diskBody = '';
+      if (!state.settings.hw_disks) {
+        diskBody = `<div class="empty-box">${esc(t('hw_disabled'))}</div>`;
+      } else if (!filtDisks.length) {
+        diskBody = `<div class="empty-box">${esc(t('hw_none_disk'))}</div>`;
+      } else {
+        diskBody = `<div class="hw-grid-disks">${filtDisks.map(d => {
+          const mediaCls = d.media_type === 'NVMe' ? 'estab' : (d.media_type === 'SSD' ? 'ok' : (d.media_type === 'HDD' ? 'warn' : 'muted'));
+          const act = Number(d.active_percent || 0);
+          const usedPct = Number(d.used_percent || 0);
+          const tempPill = (state.settings.hw_sensors && d.has_temp)
+            ? `<span class="pill ${d.temp_c >= 60 ? 'warn' : 'muted'}">${d.temp_c}°C</span>` : '';
+          const vols = (d.volumes || []).map(v =>
+            `<span class="hw-vol-chip">${esc(v.letter)}${v.label ? ' ' + esc(v.label) : ''} · ${fmtBytes(v.free_bytes)} ${esc(t('hw_free'))}</span>`
+          ).join('');
+          return `<div class="hw-card">
+            <div class="hw-card-hdr">
+              <div>
+                <div class="hw-badges">
+                  <span class="pill ${mediaCls}">${esc(d.media_type)}</span>
+                  ${d.bus_type && d.bus_type !== d.media_type ? `<span class="pill muted">${esc(d.bus_type)}</span>` : ''}
+                  ${d.letters ? `<span class="pill muted">${esc(d.letters)}</span>` : ''}
+                  ${tempPill}
+                </div>
+                <div class="hw-card-name">${esc(d.model)}</div>
+              </div>
+              <div class="hw-big">${act.toFixed(0)}%</div>
+            </div>
+            <div class="hw-bar-wrap">
+              <div class="hw-bar-lbl"><span>${esc(t('hw_capacity'))}</span><span>${fmtBytes(d.used_bytes)} / ${fmtBytes(d.total_bytes)} (${usedPct.toFixed(0)}%)</span></div>
+              <div class="hw-bar"><div class="hw-fill ${usedPct >= 90 ? 'high' : 'disk'}" style="width:${Math.min(100, usedPct).toFixed(1)}%"></div></div>
+            </div>
+            <div class="hw-stats">
+              <div class="hw-stat"><div class="hw-stat-k">${esc(t('hw_read'))}</div><div class="hw-stat-v">${fmtRate(d.read_bytes_per_sec)}</div></div>
+              <div class="hw-stat"><div class="hw-stat-k">${esc(t('hw_write'))}</div><div class="hw-stat-v">${fmtRate(d.write_bytes_per_sec)}</div></div>
+              <div class="hw-stat"><div class="hw-stat-k">${esc(t('hw_active'))}</div><div class="hw-stat-v">${act.toFixed(1)}%</div></div>
+            </div>
+            ${vols ? `<div class="hw-vols">${vols}</div>` : ''}
+          </div>`;
+        }).join('')}</div>`;
+      }
+      html.push(`<div class="hw-sec"><div class="sec-title">${esc(t('hw_sec_disks'))} (${filtDisks.length})</div>${diskBody}</div>`);
+    }
+
+    // 4. Network Adapters
+    const filtNets = nets.filter(n => matches(`${n.name} ${n.description} ${n.media} net network ethernet wifi`));
+    if (!q || filtNets.length) {
+      let netBody = '';
+      if (!state.settings.hw_network) {
+        netBody = `<div class="empty-box">${esc(t('hw_disabled'))}</div>`;
+      } else if (!filtNets.length) {
+        netBody = `<div class="empty-box">${esc(t('hw_none_net'))}</div>`;
+      } else {
+        netBody = `<div class="hw-grid-2">${filtNets.map(n => `
+          <div class="hw-card">
+            <div class="hw-card-hdr">
+              <div>
+                <div class="hw-badges">
+                  <span class="pill ok">${esc(n.media)}</span>
+                  <span class="pill muted">${esc(t('hw_link'))} ${esc(fmtLinkSpeed(n.link_speed_bps))}</span>
+                </div>
+                <div class="hw-card-name">${esc(n.name)}</div>
+                <div class="hw-card-meta">${esc(n.description)}</div>
+              </div>
+            </div>
+            <div class="hw-stats">
+              <div class="hw-stat"><div class="hw-stat-k">${esc(t('hw_dl'))}</div><div class="hw-stat-v" style="color:var(--emerald)">↓ ${fmtRate(n.rx_bytes_per_sec)}</div></div>
+              <div class="hw-stat"><div class="hw-stat-k">${esc(t('hw_ul'))}</div><div class="hw-stat-v" style="color:var(--cyan)">↑ ${fmtRate(n.tx_bytes_per_sec)}</div></div>
+              <div class="hw-stat"><div class="hw-stat-k">${esc(t('hw_total_rx'))}</div><div class="hw-stat-v">${fmtBytes(n.total_rx_bytes)}</div></div>
+              <div class="hw-stat"><div class="hw-stat-k">${esc(t('hw_total_tx'))}</div><div class="hw-stat-v">${fmtBytes(n.total_tx_bytes)}</div></div>
+            </div>
+          </div>`).join('')}</div>`;
+      }
+      html.push(`<div class="hw-sec"><div class="sec-title">${esc(t('hw_sec_net'))} (${filtNets.length})</div>${netBody}</div>`);
+    }
+
+    root.innerHTML = html.length ? html.join('') : `<div class="empty-box">${esc(t('hw_no_match'))}</div>`;
+  }
+)JS";
+
     static constexpr const char* kScriptJs3 = R"JS(
   function renderUpdateUi() {
     const u = state.update;
@@ -2168,7 +2832,15 @@ procray --mcp</pre>
 
   // Navigation & Topbar bindings
   document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
+  $('kpiCpuCard').addEventListener('click', () => switchTab('hardware'));
+  $('kpiRamCard').addEventListener('click', () => switchTab('hardware'));
+  $('kpiGpuCard').addEventListener('click', () => switchTab('hardware'));
+  $('kpiDiskCard').addEventListener('click', () => switchTab('hardware'));
+  $('kpiNetCard').addEventListener('click', () => switchTab('hardware'));
+  $('kpiBatteryCard').addEventListener('click', () => switchTab('hardware'));
+  $('kpiProcsCard').addEventListener('click', () => switchTab('processes'));
   $('kpiPortsCard').addEventListener('click', () => switchTab('ports'));
+  $('btnCustomizeWidgets').addEventListener('click', () => switchTab('settings', 'sec-widgets'));
   $('updateBadge').addEventListener('click', () => switchTab('settings', 'sec-updates'));
 
   document.querySelectorAll('.snav-item').forEach(btn => btn.addEventListener('click', () => {
@@ -2213,6 +2885,7 @@ procray --mcp</pre>
   $('globalSearch').addEventListener('input', (e) => {
     state.filter = e.target.value;
     if (state.tab === 'processes') requestSnapshot();
+    else if (state.tab === 'hardware') renderHardwareTab();
     else if (state.tab === 'ports') renderPorts();
     else if (state.tab === 'settings') filterSettingsRows();
   });
@@ -2233,7 +2906,8 @@ procray --mcp</pre>
       const key = inp.dataset.setting;
       const val = !!inp.checked;
       patchSettings({ [key]: val });
-      if (key === 'show_process_icons' || key === 'privacy_mode') {
+      if (key === 'show_process_icons' || key === 'privacy_mode' ||
+          key.startsWith('kpi_') || key.startsWith('hw_')) {
         setTimeout(requestSnapshot, 80);
       }
     });
@@ -2265,6 +2939,9 @@ procray --mcp</pre>
   });
 
   // Action buttons
+)JS";
+
+    static constexpr const char* kScriptJs4 = R"JS(
   $('btnPickFile').addEventListener('click', () => send({ action: 'pick_file' }));
   $('btnPickFolder').addEventListener('click', () => send({ action: 'pick_folder' }));
   $('btnScanLocks').addEventListener('click', () => {
@@ -2382,7 +3059,7 @@ procray --mcp</pre>
     if (!msg || typeof msg !== 'object') return;
     switch (msg.type) {
       case 'init':
-        state.version = msg.version || '1.2.1';
+        state.version = msg.version || '1.3.0';
         $('verBadge').textContent = 'v' + state.version;
         state.exePath = msg.exe_path || 'procray.exe';
         state.isElevated = !!msg.is_elevated;
@@ -2420,7 +3097,7 @@ procray --mcp</pre>
       }
       case 'snapshot':
         mergeIcons(msg.icons);
-        renderSnapshot(msg.data, msg.listening_ports, true);
+        renderSnapshot(msg.data, msg.listening_ports, true, msg.hardware);
         break;
       case 'ports':
         mergeIcons(msg.icons);
@@ -2488,19 +3165,26 @@ procray --mcp</pre>
 )JS";
 
     std::string html;
-    html.reserve(140000);
+    html.reserve(190000);
     html += kHeadCss1;
     html += kHeadCss2;
     html += kHeadCss3;
+    html += kHeadCss4;
     html += kBodyHtml1;
+    html += kBodyHtmlHw;
     html += kBodyHtml2;
+    html += kBodyHtmlWidgets;
     html += kBodyHtml3;
     html += kI18nJs1;
     html += kI18nJs1Ru;
     html += kI18nJs2;
+    html += kI18nJsHw;
     html += kScriptJs1;
     html += kScriptJs2;
+    html += kScriptJsHw;
+    html += kScriptJsHw2;
     html += kScriptJs3;
+    html += kScriptJs4;
     return html;
 }
 

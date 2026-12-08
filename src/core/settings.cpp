@@ -285,7 +285,7 @@ void SanitizeSettings(AppSettings& s) {
         s.max_processes != 300 && s.max_processes != 500) {
         s.max_processes = 160;
     }
-    if (!IsOneOf(s.default_tab, {"processes", "locks", "ports", "mcp"})) {
+    if (!IsOneOf(s.default_tab, {"processes", "hardware", "locks", "ports", "mcp"})) {
         s.default_tab = "processes";
     }
     if (!IsOneOf(s.default_sort, {"cpu", "ram", "io", "pid", "name"})) {
@@ -341,6 +341,19 @@ JsonValue SettingsToJson(const AppSettings& s, bool include_runtime_meta) {
     j.set("max_processes", s.max_processes);
     j.set("default_tab", s.default_tab);
     j.set("default_sort", s.default_sort);
+
+    j.set("kpi_cpu", s.kpi_cpu);
+    j.set("kpi_ram", s.kpi_ram);
+    j.set("kpi_gpu", s.kpi_gpu);
+    j.set("kpi_disk", s.kpi_disk);
+    j.set("kpi_net", s.kpi_net);
+    j.set("kpi_procs", s.kpi_procs);
+    j.set("kpi_ports", s.kpi_ports);
+    j.set("kpi_battery", s.kpi_battery);
+    j.set("hw_gpu", s.hw_gpu);
+    j.set("hw_disks", s.hw_disks);
+    j.set("hw_network", s.hw_network);
+    j.set("hw_sensors", s.hw_sensors);
 
     j.set("confirm_kill", s.confirm_kill);
     j.set("privacy_mode", s.privacy_mode);
@@ -417,6 +430,19 @@ bool ApplyJsonPatchToSettings(AppSettings& s, const JsonValue& patch) {
     read_int("max_processes", s.max_processes);
     read_str("default_tab", s.default_tab);
     read_str("default_sort", s.default_sort);
+
+    read_bool("kpi_cpu", s.kpi_cpu);
+    read_bool("kpi_ram", s.kpi_ram);
+    read_bool("kpi_gpu", s.kpi_gpu);
+    read_bool("kpi_disk", s.kpi_disk);
+    read_bool("kpi_net", s.kpi_net);
+    read_bool("kpi_procs", s.kpi_procs);
+    read_bool("kpi_ports", s.kpi_ports);
+    read_bool("kpi_battery", s.kpi_battery);
+    read_bool("hw_gpu", s.hw_gpu);
+    read_bool("hw_disks", s.hw_disks);
+    read_bool("hw_network", s.hw_network);
+    read_bool("hw_sensors", s.hw_sensors);
 
     read_bool("confirm_kill", s.confirm_kill);
     read_bool("privacy_mode", s.privacy_mode);

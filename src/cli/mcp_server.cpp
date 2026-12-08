@@ -1,5 +1,6 @@
 #include "cli/mcp_server.hpp"
 #include "cli/cli_runner.hpp"
+#include "core/hardware_monitor.hpp"
 #include "core/json.hpp"
 #include "core/lock_scanner.hpp"
 #include "core/port_scanner.hpp"
@@ -159,6 +160,14 @@ JsonValue BuildToolsList() {
 
     {
         JsonValue props = JsonValue::make_object();
+        tools.push_back(MakeToolDef(
+            "get_hardware_telemetry",
+            "Live Windows hardware telemetry: GPUs (utilization, VRAM, temp/power), SSD/NVMe/HDD drives (active %, R/W B/s, space), active network adapters (RX/TX), CPU model/clock, and power/battery.",
+            std::move(props)));
+    }
+
+    {
+        JsonValue props = JsonValue::make_object();
         props.set("filter", MakeProp("string", "Optional substring filter by process name, path, or PID."));
         props.set("sort_by", MakeProp("string", "Sort order: 'cpu', 'ram', 'io', 'pid', or 'name'."));
         props.set("limit", MakeProp("integer", "Maximum processes to return (default 25, max 200)."));
@@ -228,8 +237,10 @@ JsonValue WrapToolResult(const JsonValue& data, bool is_error = false) {
 int RunMcpServer() {
     StdioTransport io;
     ProcessScanner scanner;
-    // Prime CPU delta baseline once on startup
+    HardwareMonitor hw_monitor;
+    // Prime CPU & PDH hardware baselines once on startup
     scanner.capture_snapshot();
+    hw_monitor.capture({});
 
     std::string payload;
     bool use_cl = false;
@@ -285,6 +296,9 @@ int RunMcpServer() {
             if (tool_name == "get_system_overview") {
                 auto snap = scanner.capture_snapshot();
                 resp.set("result", WrapToolResult(ProcessScanner::snapshot_to_json(snap, 10, "", "cpu")));
+            } else if (tool_name == "get_hardware_telemetry") {
+                auto hw = hw_monitor.capture({});
+                resp.set("result", WrapToolResult(HardwareMonitor::to_json(hw)));
             } else if (tool_name == "list_processes") {
                 std::string filter = args.get_string("filter");
                 std::string sort_by = args.get_string("sort_by", "cpu");
