@@ -61,6 +61,8 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
                 opts.override_theme = procray::ToLowerAscii(procray::WideToUtf8(args[++i]));
             } else if (flag == "--lang" && i + 1 < args.size()) {
                 opts.override_lang = procray::ToLowerAscii(procray::WideToUtf8(args[++i]));
+            } else if (flag == "--preview-update") {
+                opts.preview_update = true;
             }
         }
         return procray::RunGuiApp(hInstance, opts);

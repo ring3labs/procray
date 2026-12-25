@@ -34,7 +34,9 @@ struct AppSettings {
     bool kpi_cpu = true;
     bool kpi_ram = true;
     bool kpi_gpu = true;
+    bool kpi_gpu_temp = false;
     bool kpi_disk = true;
+    bool kpi_disk_temp = false;
     bool kpi_net = false;
     bool kpi_procs = true;
     bool kpi_ports = true;
@@ -51,6 +53,7 @@ struct AppSettings {
     // Updates
     bool auto_check_updates = true;
     bool auto_download_updates = false;
+    bool notify_updates = true;
 
     // Persisted window placement
     bool has_window_bounds = false;

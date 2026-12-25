@@ -345,7 +345,9 @@ JsonValue SettingsToJson(const AppSettings& s, bool include_runtime_meta) {
     j.set("kpi_cpu", s.kpi_cpu);
     j.set("kpi_ram", s.kpi_ram);
     j.set("kpi_gpu", s.kpi_gpu);
+    j.set("kpi_gpu_temp", s.kpi_gpu_temp);
     j.set("kpi_disk", s.kpi_disk);
+    j.set("kpi_disk_temp", s.kpi_disk_temp);
     j.set("kpi_net", s.kpi_net);
     j.set("kpi_procs", s.kpi_procs);
     j.set("kpi_ports", s.kpi_ports);
@@ -360,6 +362,7 @@ JsonValue SettingsToJson(const AppSettings& s, bool include_runtime_meta) {
 
     j.set("auto_check_updates", s.auto_check_updates);
     j.set("auto_download_updates", s.auto_download_updates);
+    j.set("notify_updates", s.notify_updates);
 
     j.set("has_window_bounds", s.has_window_bounds);
     j.set("window_x", s.window_x);
@@ -434,7 +437,9 @@ bool ApplyJsonPatchToSettings(AppSettings& s, const JsonValue& patch) {
     read_bool("kpi_cpu", s.kpi_cpu);
     read_bool("kpi_ram", s.kpi_ram);
     read_bool("kpi_gpu", s.kpi_gpu);
+    read_bool("kpi_gpu_temp", s.kpi_gpu_temp);
     read_bool("kpi_disk", s.kpi_disk);
+    read_bool("kpi_disk_temp", s.kpi_disk_temp);
     read_bool("kpi_net", s.kpi_net);
     read_bool("kpi_procs", s.kpi_procs);
     read_bool("kpi_ports", s.kpi_ports);
@@ -449,6 +454,7 @@ bool ApplyJsonPatchToSettings(AppSettings& s, const JsonValue& patch) {
 
     read_bool("auto_check_updates", s.auto_check_updates);
     read_bool("auto_download_updates", s.auto_download_updates);
+    read_bool("notify_updates", s.notify_updates);
 
     read_bool("has_window_bounds", s.has_window_bounds);
     read_int("window_x", s.window_x);

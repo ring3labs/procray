@@ -39,6 +39,7 @@ constexpr UINT WM_APP_IPC_FLUSH = WM_APP + 1;
 constexpr UINT WM_APP_TRAY = WM_APP + 2;
 constexpr UINT WM_APP_SHOW_WINDOW = WM_APP + 3;
 constexpr UINT WM_APP_AUTO_INSTALL_READY = WM_APP + 4;
+constexpr UINT WM_APP_UPDATE_NOTIFY = WM_APP + 5;
 constexpr UINT_PTR IDT_CAPTURE_PREVIEW = 9001;
 constexpr UINT_PTR IDT_AUTO_UPDATE_CHECK = 9002;
 constexpr UINT_PTR IDT_PERIODIC_UPDATE_CHECK = 9003;
@@ -65,6 +66,10 @@ struct NativeStrings {
     const wchar_t* tray_quit;
     const wchar_t* pick_file_title;
     const wchar_t* pick_folder_title;
+    const wchar_t* upd_avail_title;
+    const wchar_t* upd_avail_body;
+    const wchar_t* upd_ready_title;
+    const wchar_t* upd_ready_body;
 };
 
 NativeStrings GetNativeStrings(std::string_view lang) {
@@ -79,6 +84,10 @@ NativeStrings GetNativeStrings(std::string_view lang) {
             L"Выйти из ProcRay",
             L"Выберите заблокированный файл",
             L"Выберите заблокированную папку",
+            L"Доступно обновление ProcRay",
+            L"Найдена версия v%s. Нажмите, чтобы скачать и установить.",
+            L"Обновление ProcRay готово",
+            L"Версия v%s скачана и проверена (SHA-256). Нажмите для перезапуска.",
         };
     }
     if (lang == "uk") {
@@ -92,6 +101,10 @@ NativeStrings GetNativeStrings(std::string_view lang) {
             L"Вийти з ProcRay",
             L"Оберіть заблокований файл",
             L"Оберіть заблоковану папку",
+            L"Доступне оновлення ProcRay",
+            L"Знайдено версію v%s. Натисніть, щоб завантажити та оновити.",
+            L"Оновлення ProcRay готове",
+            L"Версію v%s завантажено та перевірено (SHA-256). Натисніть для перезапуску.",
         };
     }
     if (lang == "de") {
@@ -105,6 +118,10 @@ NativeStrings GetNativeStrings(std::string_view lang) {
             L"ProcRay beenden",
             L"Gesperrte Datei auswählen",
             L"Gesperrten Ordner auswählen",
+            L"ProcRay-Update verfügbar",
+            L"Version v%s ist verfügbar. Klicken zum Herunterladen & Installieren.",
+            L"ProcRay-Update bereit",
+            L"Version v%s wurde geprüft (SHA-256). Klicken zum Neustart.",
         };
     }
     if (lang == "es") {
@@ -118,6 +135,10 @@ NativeStrings GetNativeStrings(std::string_view lang) {
             L"Salir de ProcRay",
             L"Seleccionar archivo bloqueado",
             L"Seleccionar carpeta bloqueada",
+            L"Actualización de ProcRay disponible",
+            L"Versión v%s disponible. Haz clic para descargar e instalar.",
+            L"Actualización de ProcRay lista",
+            L"Versión v%s verificada (SHA-256). Haz clic para reiniciar.",
         };
     }
     if (lang == "zh") {
@@ -131,6 +152,10 @@ NativeStrings GetNativeStrings(std::string_view lang) {
             L"退出 ProcRay",
             L"选择要检查的锁定文件",
             L"选择要检查的锁定文件夹",
+            L"发现 ProcRay 新版本",
+            L"新版本 v%s 已发布，点击下载并安装。",
+            L"ProcRay 更新已就绪",
+            L"版本 v%s 已下载并完成 SHA-256 校验，点击重启应用。",
         };
     }
     return {
@@ -143,6 +168,10 @@ NativeStrings GetNativeStrings(std::string_view lang) {
         L"Quit ProcRay",
         L"Select locked file to inspect",
         L"Select locked folder to inspect",
+        L"ProcRay Update Available",
+        L"Version v%s is available. Click to download and install.",
+        L"ProcRay Update Ready",
+        L"Version v%s is downloaded and SHA-256 verified. Click to restart.",
     };
 }
 
@@ -302,6 +331,8 @@ struct UiBridge {
     bool update_busy = false;
     UpdateCheckResult last_check{};
     std::wstring staged_update_path;
+    std::string pending_notify_status;
+    std::string pending_notify_version;
 
     void enqueue_outbound(std::string json_utf8) {
         HWND target = nullptr;
@@ -322,6 +353,18 @@ struct UiBridge {
             target = hwnd;
         }
         PostMessageW(target, WM_APP_AUTO_INSTALL_READY, 0, 0);
+    }
+
+    void post_update_notify(std::string status, std::string version) {
+        HWND target = nullptr;
+        {
+            std::lock_guard<std::mutex> lk(mtx);
+            if (!alive || !hwnd) return;
+            pending_notify_status = std::move(status);
+            pending_notify_version = std::move(version);
+            target = hwnd;
+        }
+        PostMessageW(target, WM_APP_UPDATE_NOTIFY, 0, 0);
     }
 };
 
@@ -500,6 +543,8 @@ private:
     bool hidden_in_tray_ = false;
     bool really_quit_ = false;
     bool native_nc_drag_ = false;
+    bool temp_tray_for_balloon_ = false;
+    std::string last_balloon_key_;
     UINT taskbar_created_msg_ = 0;
     ICoreWebView2Controller* controller_ = nullptr;
     ICoreWebView2* webview_ = nullptr;
@@ -675,9 +720,22 @@ private:
                 apply_staged_update();
                 return 0;
 
+            case WM_APP_UPDATE_NOTIFY: {
+                std::string st, ver;
+                {
+                    std::lock_guard<std::mutex> lk(bridge_->mtx);
+                    st = std::move(bridge_->pending_notify_status);
+                    ver = std::move(bridge_->pending_notify_version);
+                }
+                show_update_balloon(st, ver);
+                return 0;
+            }
+
             case WM_APP_TRAY:
                 if (lp == WM_LBUTTONUP || lp == WM_LBUTTONDBLCLK) {
                     restore_from_tray();
+                } else if (lp == NIN_BALLOONUSERCLICK) {
+                    restore_from_tray("settings", "sec-updates");
                 } else if (lp == WM_RBUTTONUP || lp == WM_CONTEXTMENU) {
                     show_tray_menu();
                 }
@@ -893,9 +951,12 @@ private:
                                  static_cast<SIZE_T>(-1));
     }
 
-    void restore_from_tray(const char* target_tab = nullptr) {
+    void restore_from_tray(const char* target_tab = nullptr, const char* scroll_sec = nullptr) {
         if (!hwnd_) return;
         hidden_in_tray_ = false;
+        if (temp_tray_for_balloon_) {
+            temp_tray_for_balloon_ = false;
+        }
         if (controller_) {
             controller_->put_IsVisible(TRUE);
         }
@@ -917,9 +978,45 @@ private:
                 JsonValue tab_msg = JsonValue::make_object();
                 tab_msg.set("type", "switch_tab");
                 tab_msg.set("tab", target_tab);
+                if (scroll_sec && *scroll_sec) {
+                    tab_msg.set("scroll", scroll_sec);
+                }
                 post_json_to_ui(tab_msg.dump());
             }
         }
+    }
+
+    void show_update_balloon(const std::string& status, const std::string& version) {
+        if (!hwnd_ || !opts_.capture_preview_path.empty() || version.empty()) return;
+        const AppSettings s = copy_settings();
+        if (!s.notify_updates) return;
+
+        // Show OS tray notification only when app is backgrounded, minimized, or hidden in tray
+        const bool is_bg = hidden_in_tray_ || IsIconic(hwnd_) || !IsWindowVisible(hwnd_) ||
+                           (GetForegroundWindow() != hwnd_);
+        if (!is_bg) return;
+
+        const std::string key = status + ":" + version;
+        if (key == last_balloon_key_) return;
+        last_balloon_key_ = key;
+
+        if (!tray_added_) {
+            add_tray_icon();
+            temp_tray_for_balloon_ = true;
+        }
+        if (!tray_added_) return;
+
+        const NativeStrings str = GetNativeStrings(ResolveEffectiveLanguage(s.language));
+        const std::wstring wver = Utf8ToWide(version);
+        const bool is_ready = (status == "ready");
+
+        NOTIFYICONDATAW b = nid_;
+        b.uFlags = NIF_INFO;
+        b.dwInfoFlags = NIIF_INFO | NIIF_RESPECT_QUIET_TIME;
+        b.uTimeout = 10000;
+        wcscpy_s(b.szInfoTitle, is_ready ? str.upd_ready_title : str.upd_avail_title);
+        swprintf_s(b.szInfo, is_ready ? str.upd_ready_body : str.upd_avail_body, wver.c_str());
+        Shell_NotifyIconW(NIM_MODIFY, &b);
     }
 
     void show_tray_menu() {
@@ -1032,6 +1129,7 @@ private:
                 JsonValue st = JsonValue::make_object();
                 st.set("type", "update_state");
                 st.set("status", "error");
+                st.set("error_code", res.error_code);
                 st.set("error", res.error);
                 st.set("manual", manual);
                 bridge->enqueue_outbound(st.dump());
@@ -1074,6 +1172,9 @@ private:
                 st.set("has_checksum", !res.checksum_url.empty());
                 st.set("manual", manual);
                 bridge->enqueue_outbound(st.dump());
+                if (!auto_dl) {
+                    bridge->post_update_notify("available", res.latest_version);
+                }
             }
 
             if (auto_dl && !res.download_url.empty()) {
@@ -1100,10 +1201,12 @@ private:
                     st.set("actual_sha256", dl.actual_sha256);
                     st.set("manual", manual);
                     bridge->enqueue_outbound(st.dump());
+                    bridge->post_update_notify("ready", res.latest_version);
                 } else {
                     JsonValue st = JsonValue::make_object();
                     st.set("type", "update_state");
                     st.set("status", "error");
+                    st.set("error_code", dl.error_code);
                     st.set("error", dl.error);
                     st.set("manual", manual);
                     bridge->enqueue_outbound(st.dump());
@@ -1127,6 +1230,7 @@ private:
                 JsonValue st = JsonValue::make_object();
                 st.set("type", "update_state");
                 st.set("status", "error");
+                st.set("error_code", "no_metadata");
                 st.set("error", "No update metadata loaded. Check for updates first.");
                 st.set("manual", true);
                 post_json_to_ui(st.dump());
@@ -1169,6 +1273,7 @@ private:
                 JsonValue st = JsonValue::make_object();
                 st.set("type", "update_state");
                 st.set("status", "error");
+                st.set("error_code", dl.error_code);
                 st.set("error", dl.error);
                 st.set("manual", true);
                 bridge->enqueue_outbound(st.dump());
@@ -1201,6 +1306,7 @@ private:
             JsonValue msg = JsonValue::make_object();
             msg.set("type", "toast");
             msg.set("ok", false);
+            msg.set("code", "upd_no_staged");
             msg.set("message", "No downloaded update is ready to install.");
             post_json_to_ui(msg.dump());
             return;
@@ -1225,6 +1331,7 @@ private:
         JsonValue st = JsonValue::make_object();
         st.set("type", "update_state");
         st.set("status", "error");
+        st.set("error_code", res.error_code);
         st.set("error", res.error);
         st.set("manual", true);
         post_json_to_ui(st.dump());
@@ -1240,10 +1347,10 @@ private:
         auto build_hw_opts = [](const AppSettings& s, const std::string& tab) {
             const bool on_hw = (tab == "hardware");
             HardwareSampleOptions o{};
-            o.sample_gpu = s.hw_gpu && (on_hw || s.kpi_gpu);
-            o.sample_disks = s.hw_disks && (on_hw || s.kpi_disk);
+            o.sample_gpu = s.hw_gpu && (on_hw || s.kpi_gpu || s.kpi_gpu_temp);
+            o.sample_disks = s.hw_disks && (on_hw || s.kpi_disk || s.kpi_disk_temp);
             o.sample_network = s.hw_network;
-            o.sample_sensors = s.hw_sensors;
+            o.sample_sensors = s.hw_sensors || s.kpi_gpu_temp || s.kpi_disk_temp;
             return o;
         };
 
@@ -1315,6 +1422,23 @@ private:
                     snap_msg.set("icons", std::move(new_icons));
                 }
                 bridge_->enqueue_outbound(snap_msg.dump());
+
+                if (!opts_.capture_preview_path.empty() && opts_.preview_update) {
+                    JsonValue up = JsonValue::make_object();
+                    up.set("type", "update_state");
+                    up.set("status", "available");
+                    up.set("current_version", kProcRayVersion);
+                    up.set("latest_version", "1.4.0");
+                    up.set("release_name", "ProcRay v1.4.0");
+                    up.set("release_notes",
+                           "<!-- lang:en -->### What's New\n- Prominent GPU & Disk temperature badges\n- Localized auto-updater with desktop notifications<!-- /lang:en -->\n"
+                           "<!-- lang:ru -->### Что нового\n- Наглядные датчики температуры GPU и дисков\n- Полный перевод автообновления и уведомления в окне/трее<!-- /lang:ru -->");
+                    up.set("release_url", "https://github.com/ring3labs/procray/releases");
+                    up.set("asset_size", static_cast<uint64_t>(974848));
+                    up.set("has_checksum", true);
+                    up.set("manual", false);
+                    bridge_->enqueue_outbound(up.dump());
+                }
             } else if (action == "snapshot") {
                 std::string filter = req.get_string("filter");
                 std::string sort_by = req.get_string("sort_by", cur_settings.default_sort);

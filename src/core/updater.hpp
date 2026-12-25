@@ -21,6 +21,7 @@ struct UpdateCheckResult {
     std::string download_url;
     std::string checksum_url;
     uint64_t asset_size = 0;
+    std::string error_code;
     std::string error;
 };
 
@@ -30,12 +31,14 @@ struct UpdateDownloadResult {
     std::string expected_sha256;
     std::string actual_sha256;
     std::wstring staged_path;
+    std::string error_code;
     std::string error;
 };
 
 struct UpdateApplyResult {
     bool ok = false;
     bool elevated_handoff = false;
+    std::string error_code;
     std::string error;
 };
 

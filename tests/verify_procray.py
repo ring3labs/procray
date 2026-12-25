@@ -218,7 +218,7 @@ def test_6_hardware_telemetry_cli() -> None:
 
 def test_7_version_and_cli_update_help() -> None:
     rc, data = run_cli("--version", "--json")
-    assert rc == 0 and data["name"] == "ProcRay" and data["version"] == "1.3.0", f"Bad version: {data}"
+    assert rc == 0 and data["name"] == "ProcRay" and data["version"] == "1.4.0", f"Bad version: {data}"
     print(f"PASS [7/8] Version JSON: {data['name']} v{data['version']} ({data['org']})")
 
 

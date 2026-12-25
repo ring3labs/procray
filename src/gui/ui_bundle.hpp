@@ -240,6 +240,16 @@ body.unfocused .brand { opacity: 0.72; }
   font-variant-numeric: tabular-nums; letter-spacing: -0.03em;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
+.kpi-val-row { display: flex; align-items: baseline; gap: 7px; min-width: 0; }
+.kpi-temp {
+  font-family: var(--mono); font-size: 11.5px; font-weight: 600;
+  padding: 1px 6px; border-radius: 5px; line-height: 1.45;
+  font-variant-numeric: tabular-nums; flex-shrink: 0;
+  border: 1px solid transparent;
+}
+.kpi-temp.cool { color: var(--emerald); background: var(--emerald-soft); border-color: rgba(16,185,129,0.28); }
+.kpi-temp.warm { color: var(--amber); background: var(--amber-soft); border-color: rgba(245,158,11,0.32); }
+.kpi-temp.hot  { color: var(--danger-text); background: var(--danger-soft); border-color: rgba(255,77,0,0.38); }
 .kpi-sub {
   font-size: 11px; color: var(--text-3); margin-top: 2px; font-variant-numeric: tabular-nums;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
@@ -248,7 +258,7 @@ body.unfocused .brand { opacity: 0.72; }
 .kpi-strip.dense { gap: 8px; padding: 10px 20px 6px; }
 .kpi-strip.dense .kpi { padding: 9px 11px; min-height: 66px; gap: 6px; }
 .kpi-strip.dense .kpi-val { font-size: 18px; }
-.kpi-strip.dense .spark { width: 50px; height: 30px; }
+.kpi-strip.dense .spark { width: 64px; height: 34px; }
 @media (max-width: 1080px) {
   .kpi-strip.dense { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
@@ -655,6 +665,47 @@ pre.code {
 .widget-item:hover { background: var(--surface-hover); }
 .widget-item-name { font-size: 12.5px; font-weight: 500; color: var(--text); }
 .widget-item-sub { font-size: 11px; color: var(--text-3); margin-top: 1px; }
+
+/* Persistent Update Notification Card */
+.upd-notice {
+  position: fixed; bottom: 18px; right: 20px; z-index: 95;
+  width: 356px; max-width: calc(100vw - 36px);
+  background: var(--toast-bg); border: 1px solid rgba(56,189,248,0.42);
+  border-radius: 12px; padding: 13px 14px;
+  box-shadow: var(--toast-shadow), 0 0 0 1px rgba(56,189,248,0.08);
+  display: none; flex-direction: column; gap: 9px;
+  app-region: no-drag; -webkit-app-region: no-drag;
+}
+.upd-notice.show { display: flex; animation: updSlideIn .2s ease-out; }
+.upd-notice.ready { border-color: rgba(16,185,129,0.48); box-shadow: var(--toast-shadow), 0 0 0 1px rgba(16,185,129,0.1); }
+@keyframes updSlideIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+.upd-notice-hdr { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.upd-notice-title-wrap { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.upd-notice-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--cyan); flex-shrink: 0; }
+.upd-notice.ready .upd-notice-dot { background: var(--emerald); }
+.upd-notice-title { font-size: 13px; font-weight: 600; color: var(--text); }
+.upd-notice-x {
+  background: transparent; border: none; color: var(--text-3); cursor: pointer;
+  width: 22px; height: 22px; border-radius: 5px; display: inline-flex;
+  align-items: center; justify-content: center; flex-shrink: 0; font-size: 13px;
+}
+.upd-notice-x:hover { background: var(--surface-hover); color: var(--text); }
+.upd-notice-meta { font-family: var(--mono); font-size: 11px; color: var(--text-2); line-height: 1.4; }
+.upd-notice-snippet {
+  font-size: 11.6px; color: var(--text-3); line-height: 1.45; white-space: pre-line;
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+}
+.upd-notice-actions { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.upd-notes-bar {
+  display: none; align-items: center; justify-content: space-between; gap: 8px;
+  font-family: var(--mono); font-size: 10.5px; color: var(--text-3); margin-bottom: -4px;
+}
+.upd-notes-bar.show { display: flex; }
+.upd-link-btn {
+  background: transparent; border: none; color: var(--cyan); cursor: pointer;
+  font-family: var(--mono); font-size: 10.5px; padding: 0;
+}
+.upd-link-btn:hover { text-decoration: underline; }
 </style>
 </head>
 )CSS";
@@ -677,7 +728,7 @@ pre.code {
         </g>
       </svg>
       <span class="brand-name">ProcRay</span>
-      <span class="badge" id="verBadge">v1.3.0</span>
+      <span class="badge" id="verBadge">v1.4.0</span>
       <button type="button" class="badge update-pill" id="updateBadge" style="display:none"></button>
       <span class="brand-org">ring3labs</span>
     </div>
@@ -727,18 +778,40 @@ pre.code {
     <div class="kpi" data-kpi="gpu" id="kpiGpuCard">
       <div class="kpi-info">
         <div class="kpi-label" id="kpiGpuLbl" data-i18n="kpi_gpu">GPU</div>
-        <div class="kpi-val" id="kpiGpu">--%</div>
+        <div class="kpi-val-row">
+          <div class="kpi-val" id="kpiGpu">--%</div>
+          <span class="kpi-temp" id="kpiGpuTemp" style="display:none">--°C</span>
+        </div>
         <div class="kpi-sub" id="kpiGpuSub">--</div>
       </div>
       <svg class="spark" id="sparkGpu" viewBox="0 0 108 42"></svg>
     </div>
+    <div class="kpi hidden-kpi" data-kpi="gpu_temp" id="kpiGpuTempCard">
+      <div class="kpi-info">
+        <div class="kpi-label" data-i18n="kpi_gpu_temp">GPU Temp</div>
+        <div class="kpi-val" id="kpiGpuTempVal">--°C</div>
+        <div class="kpi-sub" id="kpiGpuTempSub">--</div>
+      </div>
+      <svg class="spark" id="sparkGpuTemp" viewBox="0 0 108 42"></svg>
+    </div>
     <div class="kpi" data-kpi="disk" id="kpiDiskCard">
       <div class="kpi-info">
         <div class="kpi-label" data-i18n="kpi_disk">Disks (SSD / HDD)</div>
-        <div class="kpi-val" id="kpiDisk">--%</div>
+        <div class="kpi-val-row">
+          <div class="kpi-val" id="kpiDisk">--%</div>
+          <span class="kpi-temp" id="kpiDiskTemp" style="display:none">--°C</span>
+        </div>
         <div class="kpi-sub" id="kpiDiskSub">--</div>
       </div>
       <svg class="spark" id="sparkDisk" viewBox="0 0 108 42"></svg>
+    </div>
+    <div class="kpi hidden-kpi" data-kpi="disk_temp" id="kpiDiskTempCard">
+      <div class="kpi-info">
+        <div class="kpi-label" data-i18n="kpi_disk_temp">Disk Temp</div>
+        <div class="kpi-val" id="kpiDiskTempVal">--°C</div>
+        <div class="kpi-sub" id="kpiDiskTempSub">--</div>
+      </div>
+      <svg class="spark" id="sparkDiskTemp" viewBox="0 0 108 42"></svg>
     </div>
     <div class="kpi hidden-kpi" data-kpi="net" id="kpiNetCard">
       <div class="kpi-info">
@@ -1130,8 +1203,16 @@ procray --mcp</pre>
                     <label class="switch"><input type="checkbox" data-setting="kpi_gpu"><span class="switch-track"></span></label>
                   </div>
                   <div class="widget-item">
+                    <div><div class="widget-item-name" data-i18n="w_gpu_temp">GPU Temperature</div><div class="widget-item-sub" data-i18n="w_gpu_temp_sub">Dedicated °C, power &amp; fan card</div></div>
+                    <label class="switch"><input type="checkbox" data-setting="kpi_gpu_temp"><span class="switch-track"></span></label>
+                  </div>
+                  <div class="widget-item">
                     <div><div class="widget-item-name" data-i18n="w_disk">SSD / HDD Card</div><div class="widget-item-sub" data-i18n="w_disk_sub">Active % &amp; R/W speed</div></div>
                     <label class="switch"><input type="checkbox" data-setting="kpi_disk"><span class="switch-track"></span></label>
+                  </div>
+                  <div class="widget-item">
+                    <div><div class="widget-item-name" data-i18n="w_disk_temp">Disk Temperature</div><div class="widget-item-sub" data-i18n="w_disk_temp_sub">Hottest NVMe / SATA drive °C</div></div>
+                    <label class="switch"><input type="checkbox" data-setting="kpi_disk_temp"><span class="switch-track"></span></label>
                   </div>
                   <div class="widget-item">
                     <div><div class="widget-item-name" data-i18n="w_net">Network Card</div><div class="widget-item-sub" data-i18n="w_net_sub">Live download &amp; upload</div></div>
@@ -1317,7 +1398,7 @@ procray --mcp</pre>
                 <div class="upd-banner">
                   <div class="upd-top">
                     <div class="upd-meta">
-                      <span class="upd-ver" id="updCurrentVer">ProcRay v1.3.0</span>
+                      <span class="upd-ver" id="updCurrentVer">ProcRay v1.4.0</span>
                       <span class="pill muted" id="updStatusPill" data-i18n="upd_idle">Ready to check</span>
                     </div>
                     <div class="upd-actions">
@@ -1333,6 +1414,10 @@ procray --mcp</pre>
                     <div class="upd-prog-text"><span id="updProgLabel">0%</span><span id="updProgBytes">0 KB</span></div>
                   </div>
                   <div class="upd-hash" id="updHashLine" style="display:none"></div>
+                  <div class="upd-notes-bar" id="updNotesBar">
+                    <span id="updNotesLangLabel"></span>
+                    <button type="button" class="upd-link-btn" id="btnToggleNotesLang"></button>
+                  </div>
                   <pre class="upd-notes" id="updNotesBox"></pre>
                 </div>
                 <div class="s-row">
@@ -1351,6 +1436,15 @@ procray --mcp</pre>
                   </div>
                   <div class="s-ctrl">
                     <label class="switch"><input type="checkbox" data-setting="auto_download_updates"><span class="switch-track"></span></label>
+                  </div>
+                </div>
+                <div class="s-row">
+                  <div class="s-info">
+                    <div class="s-label" data-i18n="s_notify_updates">Show update notifications</div>
+                    <div class="s-desc" data-i18n="s_notify_updates_desc">Displays a notification card inside ProcRay and a Windows tray alert when running in background.</div>
+                  </div>
+                  <div class="s-ctrl">
+                    <label class="switch"><input type="checkbox" data-setting="notify_updates"><span class="switch-track"></span></label>
                   </div>
                 </div>
               </div>
@@ -1392,7 +1486,7 @@ procray --mcp</pre>
                       </g>
                     </svg>
                     <div>
-                      <div class="about-title" id="aboutTitle">ProcRay v1.3.0 · ring3labs</div>
+                      <div class="about-title" id="aboutTitle">ProcRay v1.4.0 · ring3labs</div>
                       <div class="about-sub" data-i18n="s_about_meta">Native Windows x64 C++20 · Pure Ring 3 · Zero Telemetry · MIT License</div>
                     </div>
                   </div>
@@ -1421,6 +1515,26 @@ procray --mcp</pre>
       <div class="drawer-body" id="drawerBody"></div>
     </aside>
   </main>
+</div>
+<div class="upd-notice" id="updNotice" role="status" aria-live="polite">
+  <div class="upd-notice-hdr">
+    <div class="upd-notice-title-wrap">
+      <span class="upd-notice-dot" aria-hidden="true"></span>
+      <span class="upd-notice-title" id="updNoticeTitle"></span>
+    </div>
+    <button type="button" class="upd-notice-x" id="btnUpdNoticeClose" aria-label="Dismiss">✕</button>
+  </div>
+  <div class="upd-notice-meta" id="updNoticeMeta"></div>
+  <div class="upd-notice-snippet" id="updNoticeSnippet"></div>
+  <div class="upd-prog-wrap" id="updNoticeProg">
+    <div class="upd-bar"><div class="upd-fill" id="updNoticeFill"></div></div>
+    <div class="upd-prog-text"><span id="updNoticePct">0%</span><span id="updNoticeBytes">0 KB</span></div>
+  </div>
+  <div class="upd-notice-actions">
+    <button type="button" class="btn sm primary" id="btnUpdNoticeAct"></button>
+    <button type="button" class="btn sm" id="btnUpdNoticeDetails" data-i18n="upd_notice_details">What's New</button>
+    <button type="button" class="btn sm" id="btnUpdNoticeLater" data-i18n="upd_notice_later">Later</button>
+  </div>
 </div>
 <div class="toast" id="toast"></div>
 )HTML";
@@ -1914,6 +2028,230 @@ procray --mcp</pre>
   Object.assign(I18N.zh, { tab_hardware: '硬件', kpi_gpu: '显卡 GPU', kpi_disk: '硬盘 (SSD / HDD)', kpi_net: '网络', kpi_battery: '电源与运行时间', s_nav_widgets: '硬件与小组件', hw_title: '硬件监控', hw_customize_btn: '自定义卡片 ⚙' });
 )JS";
 
+    static constexpr const char* kI18nJsUpd = R"JS(
+  Object.assign(I18N.en, {
+    kpi_gpu_temp: 'GPU Temp', kpi_disk_temp: 'Disk Temp',
+    w_gpu_temp: 'GPU Temperature', w_gpu_temp_sub: 'Dedicated °C, power & fan card',
+    w_disk_temp: 'Disk Temperature', w_disk_temp_sub: 'Hottest NVMe / SATA drive °C',
+    s_notify_updates: 'Show update notifications',
+    s_notify_updates_desc: 'Displays a notification card inside ProcRay and a Windows tray alert when running in background.',
+    upd_notice_title_avail: 'Update v{ver} available',
+    upd_notice_title_ready: 'Update v{ver} ready to install',
+    upd_notice_title_dl: 'Downloading update v{ver}...',
+    upd_notice_meta: 'v{cur} → v{ver} · {size}',
+    upd_notice_ready_meta: 'v{ver} downloaded & SHA-256 verified',
+    upd_notice_details: "What's New", upd_notice_later: 'Later',
+    upd_notes_lang: 'Language: {lang}', upd_notes_show_orig: 'Show original', upd_notes_show_loc: 'Show translated',
+    toast_update_ready: 'Update v{ver} is ready to install!',
+    upd_err_invalid_url: 'Invalid update URL format.',
+    upd_err_non_https: 'Refused non-HTTPS update URL.',
+    upd_err_untrusted_host: 'Refused untrusted update host.',
+    upd_err_winhttp_init: 'Failed to initialize WinHTTP session.',
+    upd_err_connect_failed: 'Failed to connect to GitHub.',
+    upd_err_request_failed: 'Failed to create HTTPS request.',
+    upd_err_offline_timeout: 'Unable to reach GitHub (offline or connection timed out).',
+    upd_err_network_failed: 'Network request failed while contacting GitHub.',
+    upd_err_response_read_failed: 'Failed while reading HTTPS response.',
+    upd_err_response_too_large: 'Response payload exceeded safety limit.',
+    upd_err_http_error: 'GitHub returned an unexpected HTTP error.',
+    upd_err_file_create_failed: 'Unable to create temporary update file.',
+    upd_err_download_interrupted: 'Connection interrupted during download.',
+    upd_err_download_too_large: 'Update binary exceeds maximum allowed size.',
+    upd_err_disk_write_failed: 'Disk write failed while saving update.',
+    upd_err_download_incomplete: 'Downloaded file is incomplete.',
+    upd_err_rate_limit: 'GitHub API rate limit reached. Try again later.',
+    upd_err_no_releases: 'No published GitHub releases found yet.',
+    upd_err_parse_json: 'Failed to parse GitHub release JSON.',
+    upd_err_missing_tag: 'Release metadata missing version tag.',
+    upd_err_no_exe_asset: 'Release does not contain a procray.exe asset.',
+    upd_err_checksum_dl_failed: 'Failed to download SHA256SUMS.txt for verification.',
+    upd_err_checksum_invalid: 'SHA256SUMS.txt did not contain a valid hash.',
+    upd_err_invalid_pe: 'Downloaded file is not a valid Windows executable.',
+    upd_err_hash_failed: 'SHA-256 hash computation failed.',
+    upd_err_hash_mismatch: 'SHA-256 mismatch! Update aborted for safety.',
+    upd_err_finalize_failed: 'Failed to finalize staged update binary.',
+    upd_err_staged_missing: 'Staged update not found. Please download again.',
+    upd_err_self_path_failed: 'Unable to resolve current executable path.',
+    upd_err_relaunch_failed: 'Update installed, but failed to relaunch automatically.',
+    upd_err_uac_required: 'Administrator permission is required to update in this folder.',
+    upd_err_replace_failed: 'Failed to replace procray.exe.',
+    upd_err_no_metadata: 'No update metadata loaded. Check for updates first.',
+    toast_upd_no_staged: 'No downloaded update is ready to install.'
+  });
+  Object.assign(I18N.ru, {
+    kpi_gpu_temp: 'Темп. GPU', kpi_disk_temp: 'Темп. дисков',
+    w_gpu_temp: 'Температура GPU', w_gpu_temp_sub: 'Отдельная карточка °C, Вт и кулера',
+    w_disk_temp: 'Температура дисков', w_disk_temp_sub: 'Самый горячий NVMe / SATA диск',
+    s_notify_updates: 'Показывать уведомления об обновлениях',
+    s_notify_updates_desc: 'Показывает карточку уведомления внутри ProcRay и уведомление Windows в трее.',
+    upd_notice_title_avail: 'Доступно обновление v{ver}',
+    upd_notice_title_ready: 'Обновление v{ver} готово к установке',
+    upd_notice_title_dl: 'Скачивание обновления v{ver}...',
+    upd_notice_meta: 'v{cur} → v{ver} · {size}',
+    upd_notice_ready_meta: 'v{ver} скачано и проверено по SHA-256',
+    upd_notice_details: 'Что нового', upd_notice_later: 'Позже',
+    upd_notes_lang: 'Язык: {lang}', upd_notes_show_orig: 'Оригинал', upd_notes_show_loc: 'Перевод',
+    toast_update_ready: 'Обновление v{ver} готово к установке!',
+    upd_err_invalid_url: 'Некорректный URL обновления.',
+    upd_err_non_https: 'Отклонён небезопасный URL (не HTTPS).',
+    upd_err_untrusted_host: 'Отклонён недоверенный домен обновления.',
+    upd_err_winhttp_init: 'Не удалось инициализировать WinHTTP.',
+    upd_err_connect_failed: 'Не удалось подключиться к GitHub.',
+    upd_err_request_failed: 'Не удалось создать HTTPS-запрос.',
+    upd_err_offline_timeout: 'Не удалось связаться с GitHub (нет сети или таймаут).',
+    upd_err_network_failed: 'Ошибка сети при обращении к GitHub.',
+    upd_err_response_read_failed: 'Ошибка чтения HTTPS-ответа.',
+    upd_err_response_too_large: 'Ответ сервера превысил лимит безопасности.',
+    upd_err_http_error: 'GitHub вернул ошибку HTTP.',
+    upd_err_file_create_failed: 'Не удалось создать временный файл обновления.',
+    upd_err_download_interrupted: 'Соединение прервалось во время загрузки.',
+    upd_err_download_too_large: 'Размер файла обновления превышает лимит.',
+    upd_err_disk_write_failed: 'Ошибка записи файла обновления на диск.',
+    upd_err_download_incomplete: 'Загруженный файл неполный.',
+    upd_err_rate_limit: 'Превышен лимит запросов GitHub API. Попробуйте позже.',
+    upd_err_no_releases: 'Опубликованные релизы на GitHub пока не найдены.',
+    upd_err_parse_json: 'Не удалось разобрать JSON ответа GitHub.',
+    upd_err_missing_tag: 'В метаданных релиза отсутствует версия.',
+    upd_err_no_exe_asset: 'В релизе нет файла procray.exe.',
+    upd_err_checksum_dl_failed: 'Не удалось скачать SHA256SUMS.txt для проверки.',
+    upd_err_checksum_invalid: 'SHA256SUMS.txt не содержит корректный хэш.',
+    upd_err_invalid_pe: 'Загруженный файл не является корректным EXE.',
+    upd_err_hash_failed: 'Не удалось вычислить контрольную сумму SHA-256.',
+    upd_err_hash_mismatch: 'SHA-256 не совпал! Обновление отменено в целях безопасности.',
+    upd_err_finalize_failed: 'Не удалось сохранить проверенный файл обновления.',
+    upd_err_staged_missing: 'Скачанный файл обновления не найден. Скачайте заново.',
+    upd_err_self_path_failed: 'Не удалось определить путь к текущему procray.exe.',
+    upd_err_relaunch_failed: 'Обновление установлено, но не удалось перезапуститься автоматически.',
+    upd_err_uac_required: 'Для обновления в этой папке требуются права администратора.',
+    upd_err_replace_failed: 'Не удалось заменить procray.exe.',
+    upd_err_no_metadata: 'Данные об обновлении не загружены. Сначала проверьте обновления.',
+    toast_upd_no_staged: 'Нет скачанного обновления для установки.'
+  });
+)JS";
+
+    static constexpr const char* kI18nJsUpd2 = R"JS(
+  Object.assign(I18N.uk, {
+    kpi_gpu_temp: 'Темп. GPU', kpi_disk_temp: 'Темп. дисків',
+    w_gpu_temp: 'Температура GPU', w_gpu_temp_sub: 'Окрема картка °C, Вт та кулера',
+    w_disk_temp: 'Температура дисків', w_disk_temp_sub: 'Найгарячіший NVMe / SATA диск',
+    s_updates_sub: 'GitHub Releases із перевіркою SHA-256',
+    s_auto_check_desc: 'Перевіряє релізи під час запуску та кожні 12 годин.',
+    s_auto_dl_desc: 'Завантажує та перевіряє SHA-256 у фоні; перезапуск за вашим кліком.',
+    s_notify_updates: 'Показувати сповіщення про оновлення',
+    s_notify_updates_desc: 'Картка всередині ProcRay та сповіщення Windows у треї.',
+    upd_error: 'Помилка перевірки', upd_release_notes: 'Зміни ↗',
+    upd_desc_idle: 'Перевіряє офіційні релізи ring3labs/procray по HTTPS та звіряє SHA256SUMS.txt.',
+    upd_desc_checking: 'Запит до GitHub Releases API...',
+    upd_desc_latest: 'У вас остання версія (v{ver}).',
+    upd_desc_avail: 'Доступна версія v{ver} ({size}). Перевірка SHA-256 перед встановленням.',
+    upd_desc_ready: 'ProcRay v{ver} завантажено та перевірено. Натисніть «Перезапустити та застосувати».',
+    upd_sha_ok: 'SHA-256 підтверджено: {hash}', upd_sha_unverified: 'SHA-256: {hash}',
+    upd_notice_title_avail: 'Доступне оновлення v{ver}',
+    upd_notice_title_ready: 'Оновлення v{ver} готове',
+    upd_notice_title_dl: 'Завантаження v{ver}...',
+    upd_notice_meta: 'v{cur} → v{ver} · {size}',
+    upd_notice_ready_meta: 'v{ver} перевірено за SHA-256',
+    upd_notice_details: 'Що нового', upd_notice_later: 'Пізніше',
+    upd_notes_lang: 'Мова: {lang}', upd_notes_show_orig: 'Оригінал', upd_notes_show_loc: 'Переклад',
+    toast_update_found: 'Доступне оновлення v{ver}!', toast_update_ready: 'Оновлення v{ver} готове!',
+    upd_err_offline_timeout: 'Немає звʼязку з GitHub (офлайн або таймаут).',
+    upd_err_rate_limit: 'Ліміт запитів GitHub API. Спробуйте пізніше.',
+    upd_err_hash_mismatch: 'SHA-256 не збігається! Оновлення скасовано.',
+    upd_err_uac_required: 'Потрібні права адміністратора для цієї теки.',
+    toast_upd_no_staged: 'Немає завантаженого оновлення.'
+  });
+  Object.assign(I18N.de, {
+    kpi_gpu_temp: 'GPU-Temp.', kpi_disk_temp: 'Laufwerk-Temp.',
+    w_gpu_temp: 'GPU-Temperatur', w_gpu_temp_sub: 'Eigene °C-, Watt- & Lüfter-Karte',
+    w_disk_temp: 'Laufwerkstemperatur', w_disk_temp_sub: 'Wärmstes NVMe-/SATA-Laufwerk',
+    s_updates_sub: 'GitHub Releases mit SHA-256-Prüfung',
+    s_auto_check_desc: 'Prüft beim Start und alle 12 Stunden auf neue Releases.',
+    s_auto_dl_desc: 'Lädt und prüft SHA-256 im Hintergrund; Neustart erst per Klick.',
+    s_notify_updates: 'Update-Benachrichtigungen anzeigen',
+    s_notify_updates_desc: 'Zeigt eine Benachrichtigungskarte in ProcRay und eine Tray-Meldung.',
+    upd_error: 'Prüfung fehlgeschlagen', upd_release_notes: 'Änderungen ↗',
+    upd_desc_idle: 'Prüft offizielle ring3labs/procray-Releases per HTTPS und SHA256SUMS.txt.',
+    upd_desc_checking: 'Kontaktiere GitHub Releases API...',
+    upd_desc_latest: 'Sie verwenden die neueste Version (v{ver}).',
+    upd_desc_avail: 'ProcRay v{ver} verfügbar ({size}). Vor Installation per SHA-256 geprüft.',
+    upd_desc_ready: 'ProcRay v{ver} ist bereit. Klicken Sie auf „Neu starten & Anwenden“.',
+    upd_sha_ok: 'SHA-256 bestätigt: {hash}', upd_sha_unverified: 'SHA-256: {hash}',
+    upd_notice_title_avail: 'Update v{ver} verfügbar',
+    upd_notice_title_ready: 'Update v{ver} bereit',
+    upd_notice_title_dl: 'Update v{ver} wird geladen...',
+    upd_notice_meta: 'v{cur} → v{ver} · {size}',
+    upd_notice_ready_meta: 'v{ver} per SHA-256 geprüft',
+    upd_notice_details: 'Neuigkeiten', upd_notice_later: 'Später',
+    upd_notes_lang: 'Sprache: {lang}', upd_notes_show_orig: 'Original', upd_notes_show_loc: 'Übersetzung',
+    toast_update_found: 'Update v{ver} verfügbar!', toast_update_ready: 'Update v{ver} bereit!',
+    upd_err_offline_timeout: 'GitHub nicht erreichbar (offline oder Timeout).',
+    upd_err_rate_limit: 'GitHub-API-Limit erreicht. Bitte später erneut versuchen.',
+    upd_err_hash_mismatch: 'SHA-256 stimmt nicht überein! Abgebrochen.',
+    upd_err_uac_required: 'Administratorrechte für diesen Ordner erforderlich.',
+    toast_upd_no_staged: 'Kein heruntergeladenes Update vorhanden.'
+  });
+  Object.assign(I18N.es, {
+    kpi_gpu_temp: 'Temp. GPU', kpi_disk_temp: 'Temp. disco',
+    w_gpu_temp: 'Temperatura GPU', w_gpu_temp_sub: 'Tarjeta dedicada de °C, W y ventilador',
+    w_disk_temp: 'Temperatura de discos', w_disk_temp_sub: 'Unidad NVMe / SATA más caliente',
+    s_updates_sub: 'GitHub Releases con verificación SHA-256',
+    s_auto_check_desc: 'Comprueba al iniciar y cada 12 horas en GitHub Releases.',
+    s_auto_dl_desc: 'Descarga y verifica SHA-256 en segundo plano; reinicia al hacer clic.',
+    s_notify_updates: 'Mostrar notificaciones de actualización',
+    s_notify_updates_desc: 'Muestra una tarjeta en ProcRay y un aviso de Windows en la bandeja.',
+    upd_error: 'Error al comprobar', upd_release_notes: 'Notas ↗',
+    upd_desc_idle: 'Comprueba lanzamientos oficiales ring3labs/procray por HTTPS y SHA256SUMS.txt.',
+    upd_desc_checking: 'Consultando GitHub Releases API...',
+    upd_desc_latest: 'Tienes la última versión (v{ver}).',
+    upd_desc_avail: 'ProcRay v{ver} disponible ({size}). Se verifica con SHA-256 antes de instalar.',
+    upd_desc_ready: 'ProcRay v{ver} descargado y verificado. Haz clic en «Reiniciar y aplicar».',
+    upd_sha_ok: 'SHA-256 verificado: {hash}', upd_sha_unverified: 'SHA-256: {hash}',
+    upd_notice_title_avail: 'Actualización v{ver} disponible',
+    upd_notice_title_ready: 'Actualización v{ver} lista',
+    upd_notice_title_dl: 'Descargando v{ver}...',
+    upd_notice_meta: 'v{cur} → v{ver} · {size}',
+    upd_notice_ready_meta: 'v{ver} verificada con SHA-256',
+    upd_notice_details: 'Novedades', upd_notice_later: 'Más tarde',
+    upd_notes_lang: 'Idioma: {lang}', upd_notes_show_orig: 'Original', upd_notes_show_loc: 'Traducción',
+    toast_update_found: '¡Actualización v{ver} disponible!', toast_update_ready: '¡Actualización v{ver} lista!',
+    upd_err_offline_timeout: 'No se pudo conectar con GitHub (sin conexión o tiempo agotado).',
+    upd_err_rate_limit: 'Límite de GitHub API alcanzado. Inténtalo más tarde.',
+    upd_err_hash_mismatch: '¡SHA-256 no coincide! Actualización cancelada.',
+    upd_err_uac_required: 'Se requieren permisos de administrador para esta carpeta.',
+    toast_upd_no_staged: 'No hay actualización lista para instalar.'
+  });
+  Object.assign(I18N.zh, {
+    kpi_gpu_temp: 'GPU 温度', kpi_disk_temp: '硬盘温度',
+    w_gpu_temp: 'GPU 温度卡片', w_gpu_temp_sub: '独立显示 °C、功耗和风扇转速',
+    w_disk_temp: '硬盘温度卡片', w_disk_temp_sub: '最高温度的 NVMe / SATA 硬盘',
+    s_updates_sub: 'GitHub Releases + SHA-256 校验',
+    s_auto_check_desc: '启动时及每 12 小时自动检查 GitHub Releases。',
+    s_auto_dl_desc: '后台下载并校验 SHA-256，点击后才会重启替换。',
+    s_notify_updates: '显示更新通知',
+    s_notify_updates_desc: '在 ProcRay 内显示通知卡片，后台运行时显示 Windows 托盘提示。',
+    upd_error: '检查失败', upd_release_notes: '更新日志 ↗',
+    upd_desc_idle: '通过 HTTPS 检查 ring3labs/procray 官方发布，并在替换前校验 SHA256SUMS.txt。',
+    upd_desc_checking: '正在连接 GitHub Releases API...',
+    upd_desc_latest: '当前已是最新版本 (v{ver})。',
+    upd_desc_avail: '发现新版本 v{ver} ({size})，安装前将进行 SHA-256 校验。',
+    upd_desc_ready: 'ProcRay v{ver} 已校验完成，点击“重启并应用更新”。',
+    upd_sha_ok: 'SHA-256 已通过: {hash}', upd_sha_unverified: 'SHA-256: {hash}',
+    upd_notice_title_avail: '发现新版本 v{ver}',
+    upd_notice_title_ready: '更新 v{ver} 已就绪',
+    upd_notice_title_dl: '正在下载 v{ver}...',
+    upd_notice_meta: 'v{cur} → v{ver} · {size}',
+    upd_notice_ready_meta: 'v{ver} 已通过 SHA-256 校验',
+    upd_notice_details: '更新内容', upd_notice_later: '稍后',
+    upd_notes_lang: '语言: {lang}', upd_notes_show_orig: '原文', upd_notes_show_loc: '译文',
+    toast_update_found: '发现新版本 v{ver}！', toast_update_ready: '更新 v{ver} 已就绪！',
+    upd_err_offline_timeout: '无法连接 GitHub（离线或超时）。',
+    upd_err_rate_limit: 'GitHub API 速率受限，请稍后再试。',
+    upd_err_hash_mismatch: 'SHA-256 校验失败！已中止更新。',
+    upd_err_uac_required: '此目录需要管理员权限才能更新。',
+    toast_upd_no_staged: '没有已下载的更新可供安装。'
+  });
+)JS";
+
     static constexpr const char* kScriptJs1 = R"JS(
   const send = (obj) => window.chrome?.webview?.postMessage(obj);
   const $ = (id) => document.getElementById(id);
@@ -1922,7 +2260,7 @@ procray --mcp</pre>
   const LANG_NAMES = { en: 'English', ru: 'Русский', uk: 'Українська', de: 'Deutsch', es: 'Español', zh: '简体中文' };
 
   const state = {
-    version: '1.3.0',
+    version: '1.4.0',
     tab: 'processes',
     sortBy: 'cpu',
     filter: '',
@@ -1943,8 +2281,12 @@ procray --mcp</pre>
     cpuHist: [],
     ramHist: [],
     gpuHist: [],
+    gpuTempHist: [],
     diskHist: [],
+    diskTempHist: [],
     netHist: [],
+    dismissedUpdateVer: '',
+    showOriginalNotes: false,
     lastSnap: null,
     lastHw: null,
     lastListeningPorts: null,
@@ -1978,7 +2320,9 @@ procray --mcp</pre>
       kpi_cpu: true,
       kpi_ram: true,
       kpi_gpu: true,
+      kpi_gpu_temp: false,
       kpi_disk: true,
+      kpi_disk_temp: false,
       kpi_net: false,
       kpi_procs: true,
       kpi_ports: true,
@@ -1991,6 +2335,7 @@ procray --mcp</pre>
       privacy_mode: false,
       auto_check_updates: true,
       auto_download_updates: false,
+      notify_updates: true,
       autostart_disabled_by_windows: false,
       settings_path: ''
     },
@@ -2004,6 +2349,7 @@ procray --mcp</pre>
       total: 0,
       sha256_verified: false,
       actual_sha256: '',
+      error_code: '',
       error: ''
     }
   };
@@ -2273,6 +2619,7 @@ procray --mcp</pre>
         document.querySelectorAll('.snav-item').forEach(n => n.classList.toggle('active', n.dataset.sec === scrollTarget));
       }
     }
+    renderUpdateUi();
   }
 
   function renderSnapshot(snap, listeningPorts, recordHist = true, hw = null) {
@@ -2462,13 +2809,21 @@ procray --mcp</pre>
     return `${h}h ${String(m).padStart(2, '0')}m`;
   }
 
+  function tempTier(c) {
+    if (c >= 82) return 'hot';
+    if (c >= 68) return 'warm';
+    return 'cool';
+  }
+
   function applyKpiVisibility() {
     const s = state.settings;
     const map = {
       cpu: !!s.kpi_cpu,
       ram: !!s.kpi_ram,
       gpu: !!s.kpi_gpu && !!s.hw_gpu,
+      gpu_temp: !!s.kpi_gpu_temp && !!s.hw_gpu,
       disk: !!s.kpi_disk && !!s.hw_disks,
+      disk_temp: !!s.kpi_disk_temp && !!s.hw_disks,
       net: !!s.kpi_net && !!s.hw_network,
       procs: !!s.kpi_procs,
       ports: !!s.kpi_ports,
@@ -2483,7 +2838,7 @@ procray --mcp</pre>
     const strip = $('kpiStrip');
     strip.classList.toggle('empty', visible === 0);
     strip.classList.toggle('dense', visible >= 5);
-    const cols = visible === 0 ? 1 : (visible <= 6 ? visible : 4);
+    const cols = visible === 0 ? 1 : (visible <= 6 ? visible : (visible <= 8 ? 4 : 5));
     strip.style.setProperty('--kpi-cols', String(cols));
   }
 
@@ -2497,7 +2852,8 @@ procray --mcp</pre>
     const totalHw = gpus.length + disks.length;
     $('tabHwCount').textContent = totalHw > 0 ? String(totalHw) : '';
 
-    // GPU KPI
+    // GPU KPI + Prominent Inline Temp Pill + Standalone Temp Card
+    const gpuTempPill = $('kpiGpuTemp');
     if (gpus.length) {
       const g = gpus[0];
       const u = Number(g.utilization_percent || 0);
@@ -2505,17 +2861,51 @@ procray --mcp</pre>
       const vramPart = g.vram_total_bytes > 0
         ? `${(g.vram_used_bytes / 1073741824).toFixed(1)}/${(g.vram_total_bytes / 1073741824).toFixed(0)} GB`
         : g.name;
-      const tempPart = (state.settings.hw_sensors && g.has_temp) ? ` · ${g.temp_c}°C` : '';
-      $('kpiGpuSub').textContent = vramPart + tempPart;
+      $('kpiGpuSub').textContent = vramPart;
       $('kpiGpuSub').title = g.name;
+      if (state.settings.hw_sensors && g.has_temp) {
+        const tier = tempTier(g.temp_c);
+        gpuTempPill.textContent = `${g.temp_c}°C`;
+        gpuTempPill.className = `kpi-temp ${tier}`;
+        gpuTempPill.style.display = 'inline-flex';
+      } else {
+        gpuTempPill.style.display = 'none';
+      }
       if (recordHist) { state.gpuHist.push(u); if (state.gpuHist.length > 40) state.gpuHist.shift(); }
+
+      if (g.has_temp) {
+        const tier = tempTier(g.temp_c);
+        const col = tier === 'hot' ? (cssVar('--danger') || '#FF4D00') : (tier === 'warm' ? (cssVar('--amber') || '#F59E0B') : (cssVar('--emerald') || '#10B981'));
+        $('kpiGpuTempVal').textContent = `${g.temp_c}°C`;
+        $('kpiGpuTempVal').style.color = col;
+        const extras = [];
+        if (g.has_power) extras.push(`${Number(g.power_watts).toFixed(0)} W`);
+        if (g.has_fan) extras.push(`${t('hw_fan')} ${g.fan_percent}%`);
+        $('kpiGpuTempSub').textContent = extras.length ? extras.join(' · ') : g.name;
+        if (recordHist) { state.gpuTempHist.push(g.temp_c); if (state.gpuTempHist.length > 40) state.gpuTempHist.shift(); }
+        renderSpark('sparkGpuTemp', state.gpuTempHist, col);
+      } else {
+        $('kpiGpuTempVal').textContent = '—';
+        $('kpiGpuTempVal').style.color = '';
+        $('kpiGpuTempSub').textContent = g.name;
+        renderSpark('sparkGpuTemp', [], cssVar('--emerald') || '#10B981');
+      }
     } else {
       $('kpiGpu').textContent = '—';
       $('kpiGpuSub').textContent = state.settings.hw_gpu ? t('hw_none_gpu') : t('hw_disabled');
+      gpuTempPill.style.display = 'none';
+      $('kpiGpuTempVal').textContent = '—';
+      $('kpiGpuTempVal').style.color = '';
+      $('kpiGpuTempSub').textContent = state.settings.hw_gpu ? t('hw_none_gpu') : t('hw_disabled');
     }
     renderSpark('sparkGpu', state.gpuHist, cssVar('--spark-gpu') || '#A855F7');
 
-    // Disks KPI
+    // Disks KPI + Inline Max Temp Pill + Standalone Disk Temp Card
+    const diskTempPill = $('kpiDiskTemp');
+    let hottestDisk = null;
+    for (const d of disks) {
+      if (d.has_temp && (!hottestDisk || d.temp_c > hottestDisk.temp_c)) hottestDisk = d;
+    }
     if (disks.length) {
       const act = Number(hw.max_disk_active_percent || 0);
       $('kpiDisk').textContent = act.toFixed(0) + '%';
@@ -2528,10 +2918,37 @@ procray --mcp</pre>
         if (hw.hdd_count > 0) parts.push(`${hw.hdd_count} HDD`);
         $('kpiDiskSub').textContent = parts.length ? parts.join(' · ') : `${disks.length} drive(s)`;
       }
+      if (state.settings.hw_sensors && hottestDisk) {
+        const dTier = hottestDisk.temp_c >= 65 ? 'hot' : (hottestDisk.temp_c >= 52 ? 'warm' : 'cool');
+        diskTempPill.textContent = `${hottestDisk.temp_c}°C`;
+        diskTempPill.className = `kpi-temp ${dTier}`;
+        diskTempPill.style.display = 'inline-flex';
+      } else {
+        diskTempPill.style.display = 'none';
+      }
       if (recordHist) { state.diskHist.push(act); if (state.diskHist.length > 40) state.diskHist.shift(); }
+
+      if (hottestDisk) {
+        const dTier = hottestDisk.temp_c >= 65 ? 'hot' : (hottestDisk.temp_c >= 52 ? 'warm' : 'cool');
+        const col = dTier === 'hot' ? (cssVar('--danger') || '#FF4D00') : (dTier === 'warm' ? (cssVar('--amber') || '#F59E0B') : (cssVar('--amber') || '#F59E0B'));
+        $('kpiDiskTempVal').textContent = `${hottestDisk.temp_c}°C`;
+        $('kpiDiskTempVal').style.color = dTier === 'cool' ? '' : col;
+        $('kpiDiskTempSub').textContent = `${hottestDisk.model}${hottestDisk.letters ? ' · ' + hottestDisk.letters : ''}`;
+        if (recordHist) { state.diskTempHist.push(hottestDisk.temp_c); if (state.diskTempHist.length > 40) state.diskTempHist.shift(); }
+        renderSpark('sparkDiskTemp', state.diskTempHist, col);
+      } else {
+        $('kpiDiskTempVal').textContent = '—';
+        $('kpiDiskTempVal').style.color = '';
+        $('kpiDiskTempSub').textContent = t('unavailable');
+        renderSpark('sparkDiskTemp', [], cssVar('--amber') || '#F59E0B');
+      }
     } else {
       $('kpiDisk').textContent = '—';
       $('kpiDiskSub').textContent = state.settings.hw_disks ? t('hw_none_disk') : t('hw_disabled');
+      diskTempPill.style.display = 'none';
+      $('kpiDiskTempVal').textContent = '—';
+      $('kpiDiskTempVal').style.color = '';
+      $('kpiDiskTempSub').textContent = state.settings.hw_disks ? t('hw_none_disk') : t('hw_disabled');
     }
     renderSpark('sparkDisk', state.diskHist, cssVar('--spark-disk') || '#F59E0B');
 
@@ -2756,6 +3173,31 @@ procray --mcp</pre>
 )JS";
 
     static constexpr const char* kScriptJs3 = R"JS(
+  function formatUpdateError(u) {
+    if (u.error_code) {
+      const key = 'upd_err_' + u.error_code;
+      const dict = I18N[state.lang] || I18N.en;
+      if (dict[key] || I18N.en[key]) return t(key);
+    }
+    return u.error || t('upd_error');
+  }
+
+  function extractLocalizedNotes(raw, lang) {
+    const src = String(raw || '').trim();
+    if (!src) return { text: '', hasLangBlocks: false, usedLang: lang };
+    const blocks = {};
+    const re = /<!--\s*lang:([a-z]{2})\s*-->([\s\S]*?)<!--\s*\/lang:\1\s*-->/gi;
+    let m;
+    while ((m = re.exec(src)) !== null) {
+      blocks[m[1].toLowerCase()] = m[2].trim();
+    }
+    const keys = Object.keys(blocks);
+    if (!keys.length) return { text: src, hasLangBlocks: false, usedLang: 'en' };
+    if (blocks[lang]) return { text: blocks[lang], hasLangBlocks: keys.length > 1, usedLang: lang };
+    if (blocks.en) return { text: blocks.en, hasLangBlocks: keys.length > 1, usedLang: 'en' };
+    return { text: blocks[keys[0]], hasLangBlocks: keys.length > 1, usedLang: keys[0] };
+  }
+
   function renderUpdateUi() {
     const u = state.update;
     $('updCurrentVer').textContent = `ProcRay v${state.version}`;
@@ -2765,6 +3207,9 @@ procray --mcp</pre>
     const txt = $('updStatusText');
     const prog = $('updProgWrap');
     const notes = $('updNotesBox');
+    const notesBar = $('updNotesBar');
+    const notesLangLbl = $('updNotesLangLabel');
+    const btnToggleLang = $('btnToggleNotesLang');
     const hashLine = $('updHashLine');
     const btnCheck = $('btnCheckUpdate');
     const btnDl = $('btnDownloadUpdate');
@@ -2775,15 +3220,28 @@ procray --mcp</pre>
     const dot2 = $('snavUpdateDot');
 
     const hasNotice = (u.status === 'available' || u.status === 'ready');
+    const isDl = (u.status === 'downloading');
     topPill.style.display = hasNotice ? 'inline-flex' : 'none';
     if (hasNotice) topPill.textContent = `↑ v${u.latest_version}`;
     dot1.classList.toggle('show', hasNotice);
     dot2.classList.toggle('show', hasNotice);
 
-    prog.classList.toggle('show', u.status === 'downloading');
-    notes.classList.toggle('show', !!u.release_notes && (u.status === 'available' || u.status === 'ready'));
-    if (u.release_notes) notes.textContent = u.release_notes;
+    const parsed = extractLocalizedNotes(u.release_notes, state.lang);
+    const origParsed = extractLocalizedNotes(u.release_notes, 'en');
+    const showNotes = !!parsed.text && (hasNotice || isDl);
+    notes.classList.toggle('show', showNotes);
+    notesBar.classList.toggle('show', showNotes && parsed.hasLangBlocks);
+    if (showNotes) {
+      const showingOrig = state.showOriginalNotes && parsed.usedLang !== 'en';
+      const displayNotes = showingOrig ? origParsed.text : parsed.text;
+      notes.textContent = displayNotes;
+      const shownCode = showingOrig ? 'en' : parsed.usedLang;
+      notesLangLbl.textContent = t('upd_notes_lang', { lang: LANG_NAMES[shownCode] || shownCode.toUpperCase() });
+      btnToggleLang.style.display = parsed.usedLang !== 'en' ? 'inline-block' : 'none';
+      btnToggleLang.textContent = showingOrig ? t('upd_notes_show_loc') : t('upd_notes_show_orig');
+    }
 
+    prog.classList.toggle('show', isDl);
     hashLine.style.display = (u.status === 'ready' && u.actual_sha256) ? 'block' : 'none';
     if (u.actual_sha256) {
       hashLine.textContent = u.sha256_verified
@@ -2791,10 +3249,13 @@ procray --mcp</pre>
         : t('upd_sha_unverified', { hash: u.actual_sha256 });
     }
 
-    btnCheck.disabled = (u.status === 'checking' || u.status === 'downloading');
+    btnCheck.disabled = (u.status === 'checking' || isDl);
     btnDl.style.display = (u.status === 'available') ? 'inline-flex' : 'none';
     btnApply.style.display = (u.status === 'ready') ? 'inline-flex' : 'none';
-    btnRel.style.display = (u.release_url && (u.status === 'available' || u.status === 'ready' || u.status === 'up_to_date')) ? 'inline-flex' : 'none';
+    btnRel.style.display = (u.release_url && (hasNotice || u.status === 'up_to_date')) ? 'inline-flex' : 'none';
+
+    const pct = u.total > 0 ? Math.min(100, Math.round((u.downloaded / u.total) * 100)) : 0;
+    const bytesTxt = u.total > 0 ? `${fmtBytes(u.downloaded)} / ${fmtBytes(u.total)}` : fmtBytes(u.downloaded);
 
     if (u.status === 'checking') {
       pill.className = 'pill estab';
@@ -2808,13 +3269,12 @@ procray --mcp</pre>
       pill.className = 'pill estab';
       pill.textContent = t('upd_available', { ver: u.latest_version });
       txt.textContent = t('upd_desc_avail', { ver: u.latest_version, size: u.asset_size ? fmtBytes(u.asset_size) : 'EXE' });
-    } else if (u.status === 'downloading') {
-      const pct = u.total > 0 ? Math.min(100, Math.round((u.downloaded / u.total) * 100)) : 0;
+    } else if (isDl) {
       pill.className = 'pill estab';
       pill.textContent = `${t('upd_downloading')} ${pct}%`;
       $('updProgFill').style.width = pct + '%';
       $('updProgLabel').textContent = pct + '%';
-      $('updProgBytes').textContent = u.total > 0 ? `${fmtBytes(u.downloaded)} / ${fmtBytes(u.total)}` : fmtBytes(u.downloaded);
+      $('updProgBytes').textContent = bytesTxt;
     } else if (u.status === 'ready') {
       pill.className = 'pill ok';
       pill.textContent = t('upd_ready');
@@ -2822,11 +3282,53 @@ procray --mcp</pre>
     } else if (u.status === 'error') {
       pill.className = 'pill frozen';
       pill.textContent = t('upd_error');
-      txt.textContent = u.error || t('upd_error');
+      txt.textContent = formatUpdateError(u);
     } else {
       pill.className = 'pill muted';
       pill.textContent = t('upd_idle');
       txt.textContent = t('upd_desc_idle');
+    }
+
+    // Persistent floating in-app notification card
+    const notice = $('updNotice');
+    const dismissed = (u.latest_version && state.dismissedUpdateVer === u.latest_version && u.status !== 'ready' && !isDl);
+    const showNoticeCard = state.settings.notify_updates && (hasNotice || isDl) && !dismissed && state.tab !== 'settings';
+    notice.classList.toggle('show', showNoticeCard);
+    notice.classList.toggle('ready', u.status === 'ready');
+    if (showNoticeCard) {
+      const nTitle = $('updNoticeTitle');
+      const nMeta = $('updNoticeMeta');
+      const nSnip = $('updNoticeSnippet');
+      const nProg = $('updNoticeProg');
+      const nAct = $('btnUpdNoticeAct');
+      nProg.classList.toggle('show', isDl);
+      const cleanSnip = parsed.text
+        .split(/\r?\n/)
+        .map(l => l.trim())
+        .filter(l => l && !/^#{1,4}\s/.test(l))
+        .map(l => l.replace(/^[-*]\s+/, '• '))
+        .slice(0, 3)
+        .join('\n');
+      nSnip.textContent = cleanSnip;
+      nSnip.style.display = (cleanSnip && !isDl) ? '-webkit-box' : 'none';
+      if (isDl) {
+        nTitle.textContent = t('upd_notice_title_dl', { ver: u.latest_version || '' });
+        nMeta.textContent = bytesTxt;
+        $('updNoticeFill').style.width = pct + '%';
+        $('updNoticePct').textContent = pct + '%';
+        $('updNoticeBytes').textContent = bytesTxt;
+        nAct.style.display = 'none';
+      } else if (u.status === 'ready') {
+        nTitle.textContent = t('upd_notice_title_ready', { ver: u.latest_version });
+        nMeta.textContent = t('upd_notice_ready_meta', { ver: u.latest_version });
+        nAct.style.display = 'inline-flex';
+        nAct.textContent = t('upd_apply_btn');
+      } else {
+        nTitle.textContent = t('upd_notice_title_avail', { ver: u.latest_version });
+        nMeta.textContent = t('upd_notice_meta', { cur: state.version, ver: u.latest_version, size: u.asset_size ? fmtBytes(u.asset_size) : 'EXE' });
+        nAct.style.display = 'inline-flex';
+        nAct.textContent = t('upd_dl_btn');
+      }
     }
   }
 
@@ -2835,7 +3337,9 @@ procray --mcp</pre>
   $('kpiCpuCard').addEventListener('click', () => switchTab('hardware'));
   $('kpiRamCard').addEventListener('click', () => switchTab('hardware'));
   $('kpiGpuCard').addEventListener('click', () => switchTab('hardware'));
+  $('kpiGpuTempCard').addEventListener('click', () => switchTab('hardware'));
   $('kpiDiskCard').addEventListener('click', () => switchTab('hardware'));
+  $('kpiDiskTempCard').addEventListener('click', () => switchTab('hardware'));
   $('kpiNetCard').addEventListener('click', () => switchTab('hardware'));
   $('kpiBatteryCard').addEventListener('click', () => switchTab('hardware'));
   $('kpiProcsCard').addEventListener('click', () => switchTab('processes'));
@@ -2991,6 +3495,21 @@ procray --mcp</pre>
   $('btnOpenRelease').addEventListener('click', () => {
     if (state.update.release_url) send({ action: 'open_url', url: state.update.release_url });
   });
+  $('btnToggleNotesLang').addEventListener('click', () => {
+    state.showOriginalNotes = !state.showOriginalNotes;
+    renderUpdateUi();
+  });
+  $('btnUpdNoticeAct').addEventListener('click', () => {
+    if (state.update.status === 'ready') send({ action: 'install_update' });
+    else if (state.update.status === 'available') send({ action: 'download_update', auto_install: true });
+  });
+  $('btnUpdNoticeDetails').addEventListener('click', () => switchTab('settings', 'sec-updates'));
+  const dismissNotice = () => {
+    state.dismissedUpdateVer = state.update.latest_version || '';
+    renderUpdateUi();
+  };
+  $('btnUpdNoticeLater').addEventListener('click', dismissNotice);
+  $('btnUpdNoticeClose').addEventListener('click', dismissNotice);
 
   function disarmReset() {
     clearTimeout(state.resetTimer);
@@ -3059,7 +3578,7 @@ procray --mcp</pre>
     if (!msg || typeof msg !== 'object') return;
     switch (msg.type) {
       case 'init':
-        state.version = msg.version || '1.3.0';
+        state.version = msg.version || '1.4.0';
         $('verBadge').textContent = 'v' + state.version;
         state.exePath = msg.exe_path || 'procray.exe';
         state.isElevated = !!msg.is_elevated;
@@ -3085,13 +3604,19 @@ procray --mcp</pre>
         break;
       case 'update_state': {
         state.update = Object.assign({}, state.update, msg);
+        if (msg.status === 'available' || msg.status === 'ready') {
+          state.showOriginalNotes = false;
+        }
         renderUpdateUi();
         if (msg.manual && msg.status === 'up_to_date') showToast(t('toast_up_to_date'));
-        if (msg.status === 'available' && msg.latest_version) {
+        if (msg.status === 'available' && msg.latest_version && !state.settings.notify_updates) {
           showToast(t('toast_update_found', { ver: msg.latest_version }));
         }
-        if (msg.manual && msg.status === 'error' && msg.error) {
-          showToast(msg.error, true);
+        if (msg.status === 'ready' && msg.latest_version && !state.settings.notify_updates) {
+          showToast(t('toast_update_ready', { ver: msg.latest_version }));
+        }
+        if (msg.manual && msg.status === 'error') {
+          showToast(formatUpdateError(msg), true);
         }
         break;
       }
@@ -3131,7 +3656,8 @@ procray --mcp</pre>
           revealed: 'toast_revealed',
           reveal_failed: 'toast_reveal_failed',
           elevate_cancelled: 'toast_elevate_cancelled',
-          settings_reset: 'toast_settings_reset'
+          settings_reset: 'toast_settings_reset',
+          upd_no_staged: 'toast_upd_no_staged'
         };
         const text = (msg.code && codeMap[msg.code]) ? t(codeMap[msg.code]) : (msg.message || '');
         showToast(text, !msg.ok);
@@ -3149,7 +3675,7 @@ procray --mcp</pre>
         document.body.classList.toggle('unfocused', !msg.focused);
         break;
       case 'switch_tab':
-        if (msg.tab) switchTab(msg.tab);
+        if (msg.tab) switchTab(msg.tab, msg.scroll || undefined);
         break;
     }
   });
@@ -3179,6 +3705,8 @@ procray --mcp</pre>
     html += kI18nJs1Ru;
     html += kI18nJs2;
     html += kI18nJsHw;
+    html += kI18nJsUpd;
+    html += kI18nJsUpd2;
     html += kScriptJs1;
     html += kScriptJs2;
     html += kScriptJsHw;

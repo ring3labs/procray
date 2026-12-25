@@ -63,6 +63,7 @@ bool ValidateHttpsGitHubUrl(const std::wstring& url,
                             std::wstring& host_out,
                             INTERNET_PORT& port_out,
                             std::wstring& path_out,
+                            std::string& code_out,
                             std::string& error_out) {
     wchar_t host_buf[256]{};
     wchar_t path_buf[2048]{};
@@ -74,10 +75,12 @@ bool ValidateHttpsGitHubUrl(const std::wstring& url,
     uc.dwUrlPathLength = _countof(path_buf);
 
     if (!WinHttpCrackUrl(url.c_str(), 0, 0, &uc)) {
+        code_out = "invalid_url";
         error_out = "Invalid update URL format.";
         return false;
     }
     if (uc.nScheme != INTERNET_SCHEME_HTTPS) {
+        code_out = "non_https";
         error_out = "Refused non-HTTPS update URL.";
         return false;
     }
@@ -87,6 +90,7 @@ bool ValidateHttpsGitHubUrl(const std::wstring& url,
     port_out = uc.nPort ? uc.nPort : INTERNET_DEFAULT_HTTPS_PORT;
 
     if (!IsAllowedGitHubHost(host_out)) {
+        code_out = "untrusted_host";
         error_out = "Refused untrusted update host: " + WideToUtf8(host_out);
         return false;
     }
@@ -104,24 +108,26 @@ struct HttpRequestCtx {
 bool OpenGitHubHttpsRequest(const std::wstring& url,
                             const wchar_t* accept_header,
                             HttpRequestCtx& ctx,
+                            std::string& code_out,
                             std::string& error_out) {
     std::wstring host, path;
     INTERNET_PORT port = INTERNET_DEFAULT_HTTPS_PORT;
-    if (!ValidateHttpsGitHubUrl(url, host, port, path, error_out)) {
+    if (!ValidateHttpsGitHubUrl(url, host, port, path, code_out, error_out)) {
         return false;
     }
 
-    ctx.session.reset(WinHttpOpen(L"ProcRay-Updater/1.2 (Windows x64)",
+    ctx.session.reset(WinHttpOpen(L"ProcRay-Updater/1.3 (Windows x64)",
                                   WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
                                   WINHTTP_NO_PROXY_NAME,
                                   WINHTTP_NO_PROXY_BYPASS, 0));
     if (!ctx.session) {
-        ctx.session.reset(WinHttpOpen(L"ProcRay-Updater/1.2 (Windows x64)",
+        ctx.session.reset(WinHttpOpen(L"ProcRay-Updater/1.3 (Windows x64)",
                                       WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
                                       WINHTTP_NO_PROXY_NAME,
                                       WINHTTP_NO_PROXY_BYPASS, 0));
     }
     if (!ctx.session) {
+        code_out = "winhttp_init";
         error_out = "Failed to initialize WinHTTP session.";
         return false;
     }
@@ -130,6 +136,7 @@ bool OpenGitHubHttpsRequest(const std::wstring& url,
 
     ctx.connect.reset(WinHttpConnect(ctx.session.get(), host.c_str(), port, 0));
     if (!ctx.connect) {
+        code_out = "connect_failed";
         error_out = "Failed to connect to GitHub.";
         return false;
     }
@@ -138,6 +145,7 @@ bool OpenGitHubHttpsRequest(const std::wstring& url,
                                          WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES,
                                          WINHTTP_FLAG_SECURE));
     if (!ctx.request) {
+        code_out = "request_failed";
         error_out = "Failed to create HTTPS request.";
         return false;
     }
@@ -156,8 +164,10 @@ bool OpenGitHubHttpsRequest(const std::wstring& url,
         DWORD err = GetLastError();
         if (err == ERROR_WINHTTP_NAME_NOT_RESOLVED || err == ERROR_WINHTTP_CANNOT_CONNECT ||
             err == ERROR_WINHTTP_TIMEOUT) {
+            code_out = "offline_timeout";
             error_out = "Unable to reach GitHub (offline or connection timed out).";
         } else {
+            code_out = "network_failed";
             error_out = "Network request failed (WinHTTP error " + std::to_string(err) + ").";
         }
         return false;
@@ -172,7 +182,7 @@ bool OpenGitHubHttpsRequest(const std::wstring& url,
             while (!final_url.empty() && final_url.back() == L'\0') final_url.pop_back();
             std::wstring fhost, fpath;
             INTERNET_PORT fport = 0;
-            if (!ValidateHttpsGitHubUrl(final_url, fhost, fport, fpath, error_out)) {
+            if (!ValidateHttpsGitHubUrl(final_url, fhost, fport, fpath, code_out, error_out)) {
                 return false;
             }
         }
@@ -200,9 +210,10 @@ bool HttpGetString(const std::wstring& url,
                    uint64_t max_bytes,
                    std::string& body_out,
                    DWORD& status_out,
+                   std::string& code_out,
                    std::string& error_out) {
     HttpRequestCtx ctx;
-    if (!OpenGitHubHttpsRequest(url, accept_header, ctx, error_out)) {
+    if (!OpenGitHubHttpsRequest(url, accept_header, ctx, code_out, error_out)) {
         return false;
     }
     status_out = ctx.status_code;
@@ -212,6 +223,7 @@ bool HttpGetString(const std::wstring& url,
     for (;;) {
         DWORD avail = 0;
         if (!WinHttpQueryDataAvailable(ctx.request.get(), &avail)) {
+            code_out = "response_read_failed";
             error_out = "Failed while reading HTTPS response.";
             return false;
         }
@@ -221,11 +233,13 @@ bool HttpGetString(const std::wstring& url,
             DWORD to_read = static_cast<DWORD>(std::min<DWORD>(avail, static_cast<DWORD>(buf.size())));
             DWORD read = 0;
             if (!WinHttpReadData(ctx.request.get(), buf.data(), to_read, &read)) {
+                code_out = "response_read_failed";
                 error_out = "Failed while reading HTTPS body.";
                 return false;
             }
             if (read == 0) break;
             if (body_out.size() + read > max_bytes) {
+                code_out = "response_too_large";
                 error_out = "Response payload exceeded safety limit.";
                 return false;
             }
@@ -240,16 +254,19 @@ bool HttpDownloadToFile(const std::wstring& url,
                         const std::wstring& dest_path,
                         uint64_t max_bytes,
                         const DownloadProgressCallback& on_progress,
+                        std::string& code_out,
                         std::string& error_out) {
     HttpRequestCtx ctx;
-    if (!OpenGitHubHttpsRequest(url, L"Accept: application/octet-stream\r\n", ctx, error_out)) {
+    if (!OpenGitHubHttpsRequest(url, L"Accept: application/octet-stream\r\n", ctx, code_out, error_out)) {
         return false;
     }
     if (ctx.status_code != 200) {
+        code_out = "http_error";
         error_out = "Download failed with HTTP " + std::to_string(ctx.status_code) + ".";
         return false;
     }
     if (ctx.content_length > max_bytes) {
+        code_out = "download_too_large";
         error_out = "Update binary exceeds maximum allowed size.";
         return false;
     }
@@ -257,6 +274,7 @@ bool HttpDownloadToFile(const std::wstring& url,
     UniqueHandle file(CreateFileW(dest_path.c_str(), GENERIC_WRITE, 0, nullptr,
                                   CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr));
     if (!file) {
+        code_out = "file_create_failed";
         error_out = "Unable to create temporary update file.";
         return false;
     }
@@ -270,6 +288,7 @@ bool HttpDownloadToFile(const std::wstring& url,
         if (!WinHttpQueryDataAvailable(ctx.request.get(), &avail)) {
             file.reset();
             DeleteFileW(dest_path.c_str());
+            code_out = "download_interrupted";
             error_out = "Connection interrupted during download.";
             return false;
         }
@@ -281,6 +300,7 @@ bool HttpDownloadToFile(const std::wstring& url,
             if (!WinHttpReadData(ctx.request.get(), buf.data(), to_read, &read)) {
                 file.reset();
                 DeleteFileW(dest_path.c_str());
+                code_out = "download_interrupted";
                 error_out = "Read error during update download.";
                 return false;
             }
@@ -288,6 +308,7 @@ bool HttpDownloadToFile(const std::wstring& url,
             if (total_written + read > max_bytes) {
                 file.reset();
                 DeleteFileW(dest_path.c_str());
+                code_out = "download_too_large";
                 error_out = "Downloaded binary exceeded safety size cap.";
                 return false;
             }
@@ -295,6 +316,7 @@ bool HttpDownloadToFile(const std::wstring& url,
             if (!WriteFile(file.get(), buf.data(), read, &written, nullptr) || written != read) {
                 file.reset();
                 DeleteFileW(dest_path.c_str());
+                code_out = "disk_write_failed";
                 error_out = "Disk write failed while saving update.";
                 return false;
             }
@@ -313,6 +335,7 @@ bool HttpDownloadToFile(const std::wstring& url,
 
     if (total_written < kMinBinaryBytes) {
         DeleteFileW(dest_path.c_str());
+        code_out = "download_incomplete";
         error_out = "Downloaded file is unexpectedly small or incomplete.";
         return false;
     }
@@ -531,35 +554,41 @@ UpdateCheckResult CheckForUpdate(std::string_view current_version) {
 
     std::string body;
     DWORD status = 0;
-    std::string err;
+    std::string code, err;
     if (!HttpGetString(kLatestReleaseUrl,
                        L"Accept: application/vnd.github+json\r\nX-GitHub-Api-Version: 2022-11-28\r\n",
-                       kMaxReleaseJsonBytes, body, status, err)) {
+                       kMaxReleaseJsonBytes, body, status, code, err)) {
+        res.error_code = code;
         res.error = err;
         return res;
     }
 
     if (status == 403 || status == 429) {
+        res.error_code = "rate_limit";
         res.error = "GitHub API rate limit reached. Try again later.";
         return res;
     }
     if (status == 404) {
+        res.error_code = "no_releases";
         res.error = "No published GitHub releases found yet.";
         return res;
     }
     if (status != 200) {
+        res.error_code = "http_error";
         res.error = "GitHub API returned HTTP " + std::to_string(status) + ".";
         return res;
     }
 
     JsonValue doc;
     if (!ParseJson(body, doc, err) || !doc.is_object()) {
+        res.error_code = "parse_json";
         res.error = "Failed to parse GitHub release JSON.";
         return res;
     }
 
     std::string tag = doc.get_string("tag_name");
     if (tag.empty()) {
+        res.error_code = "missing_tag";
         res.error = "Release metadata missing tag_name.";
         return res;
     }
@@ -599,6 +628,7 @@ UpdateDownloadResult DownloadAndVerifyUpdate(const UpdateCheckResult& info,
                                              const DownloadProgressCallback& on_progress) {
     UpdateDownloadResult res{};
     if (info.download_url.empty()) {
+        res.error_code = "no_exe_asset";
         res.error = "Release does not contain a procray.exe asset.";
         return res;
     }
@@ -607,15 +637,17 @@ UpdateDownloadResult DownloadAndVerifyUpdate(const UpdateCheckResult& info,
     if (!info.checksum_url.empty()) {
         std::string sums_body;
         DWORD status = 0;
-        std::string err;
+        std::string code, err;
         if (!HttpGetString(Utf8ToWide(info.checksum_url), L"Accept: text/plain\r\n",
-                           kMaxChecksumBytes, sums_body, status, err) ||
+                           kMaxChecksumBytes, sums_body, status, code, err) ||
             status != 200) {
+            res.error_code = "checksum_dl_failed";
             res.error = "Failed to download SHA256SUMS.txt for integrity verification.";
             return res;
         }
         res.expected_sha256 = ParseSha256Sums(sums_body, "procray.exe");
         if (res.expected_sha256.empty()) {
+            res.error_code = "checksum_invalid";
             res.error = "SHA256SUMS.txt did not contain a valid hash for procray.exe.";
             return res;
         }
@@ -639,21 +671,24 @@ UpdateDownloadResult DownloadAndVerifyUpdate(const UpdateCheckResult& info,
         }
     }
 
-    std::string dl_err;
+    std::string dl_code, dl_err;
     if (!HttpDownloadToFile(Utf8ToWide(info.download_url), part_path, kMaxBinaryBytes,
-                            on_progress, dl_err)) {
+                            on_progress, dl_code, dl_err)) {
+        res.error_code = dl_code;
         res.error = dl_err;
         return res;
     }
 
     if (!VerifyPeMagic(part_path)) {
         DeleteFileW(part_path.c_str());
+        res.error_code = "invalid_pe";
         res.error = "Downloaded file is not a valid Windows executable.";
         return res;
     }
 
     std::string hash_err;
     if (!ComputeFileSha256(part_path, res.actual_sha256, hash_err)) {
+        res.error_code = "hash_failed";
         DeleteFileW(part_path.c_str());
         res.error = hash_err;
         return res;
@@ -662,6 +697,7 @@ UpdateDownloadResult DownloadAndVerifyUpdate(const UpdateCheckResult& info,
     if (!res.expected_sha256.empty()) {
         if (res.actual_sha256 != res.expected_sha256) {
             DeleteFileW(part_path.c_str());
+            res.error_code = "hash_mismatch";
             res.error = "SHA-256 checksum mismatch! Update aborted for safety.";
             return res;
         }
@@ -671,6 +707,7 @@ UpdateDownloadResult DownloadAndVerifyUpdate(const UpdateCheckResult& info,
     if (!MoveFileExW(part_path.c_str(), final_path.c_str(),
                      MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
         DeleteFileW(part_path.c_str());
+        res.error_code = "finalize_failed";
         res.error = "Failed to finalize staged update binary.";
         return res;
     }
@@ -684,12 +721,14 @@ UpdateApplyResult ApplyStagedUpdateAndRelaunch(const std::wstring& staged_path,
                                                bool launch_in_tray) {
     UpdateApplyResult res{};
     if (staged_path.empty() || GetFileAttributesW(staged_path.c_str()) == INVALID_FILE_ATTRIBUTES) {
+        res.error_code = "staged_missing";
         res.error = "Staged update binary not found. Please download the update again.";
         return res;
     }
 
     const std::wstring self_exe = GetSelfExePath();
     if (self_exe.empty()) {
+        res.error_code = "self_path_failed";
         res.error = "Unable to resolve current executable path.";
         return res;
     }
@@ -709,6 +748,7 @@ UpdateApplyResult ApplyStagedUpdateAndRelaunch(const std::wstring& staged_path,
                     args += L" --tray";
                 }
                 if (!LaunchProcessDetached(self_exe, args)) {
+                    res.error_code = "relaunch_failed";
                     res.error = "Updated binary installed, but failed to relaunch automatically.";
                     return res;
                 }
@@ -737,10 +777,12 @@ UpdateApplyResult ApplyStagedUpdateAndRelaunch(const std::wstring& staged_path,
             res.elevated_handoff = true;
             return res;
         }
+        res.error_code = "uac_required";
         res.error = "Administrator permission is required to update ProcRay in this folder.";
         return res;
     }
 
+    res.error_code = "replace_failed";
     res.error = "Failed to replace procray.exe (Win32 error " + std::to_string(last_err) + ").";
     return res;
 }
@@ -813,6 +855,7 @@ JsonValue UpdateCheckToJson(const UpdateCheckResult& r) {
     j.set("download_url", r.download_url);
     j.set("checksum_url", r.checksum_url);
     j.set("asset_size", r.asset_size);
+    j.set("error_code", r.error_code);
     j.set("error", r.error);
     return j;
 }
