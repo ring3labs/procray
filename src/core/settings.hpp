@@ -14,6 +14,8 @@ struct AppSettings {
     bool close_to_tray = true;
     bool minimize_to_tray = false;
     bool show_tray_icon = true;
+    std::string tray_icon_mode = "logo"; // "logo" | "cpu_bar" | "cpu_pct" | "ram_pct" | "gpu_temp" | "cpu_temp"
+    bool tray_live_tooltip = true;
     bool always_on_top = false;
     bool remember_window_bounds = true;
 
@@ -32,6 +34,7 @@ struct AppSettings {
 
     // Dashboard Widgets & Hardware Telemetry
     bool kpi_cpu = true;
+    bool kpi_cpu_temp = false;
     bool kpi_ram = true;
     bool kpi_gpu = true;
     bool kpi_gpu_temp = false;

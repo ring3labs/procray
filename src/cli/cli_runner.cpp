@@ -158,6 +158,10 @@ int RunCliCommand(const std::vector<std::wstring>& args) {
             ss << " (" << std::fixed << std::setprecision(2)
                << (static_cast<double>(snap.cpu_clock_mhz) / 1000.0) << " GHz)";
         }
+        if (snap.has_cpu_temp) {
+            ss << " | " << snap.cpu_temp_c << " C";
+            if (!snap.cpu_temp_source.empty()) ss << " [" << snap.cpu_temp_source << "]";
+        }
         ss << "\nCommit: " << FormatBytes(snap.commit_used_bytes) << " / "
            << FormatBytes(snap.commit_limit_bytes) << "\n\nGPUs (" << snap.gpus.size() << "):\n";
         for (const auto& g : snap.gpus) {

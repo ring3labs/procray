@@ -291,6 +291,9 @@ void SanitizeSettings(AppSettings& s) {
     if (!IsOneOf(s.default_sort, {"cpu", "ram", "io", "pid", "name"})) {
         s.default_sort = "cpu";
     }
+    if (!IsOneOf(s.tray_icon_mode, {"logo", "cpu_bar", "cpu_pct", "ram_pct", "gpu_temp", "cpu_temp"})) {
+        s.tray_icon_mode = "logo";
+    }
     if (s.window_w < 900 || s.window_w > 7680) s.window_w = 1240;
     if (s.window_h < 580 || s.window_h > 4320) s.window_h = 800;
 }
@@ -328,6 +331,8 @@ JsonValue SettingsToJson(const AppSettings& s, bool include_runtime_meta) {
     j.set("close_to_tray", s.close_to_tray);
     j.set("minimize_to_tray", s.minimize_to_tray);
     j.set("show_tray_icon", s.show_tray_icon);
+    j.set("tray_icon_mode", s.tray_icon_mode);
+    j.set("tray_live_tooltip", s.tray_live_tooltip);
     j.set("always_on_top", s.always_on_top);
     j.set("remember_window_bounds", s.remember_window_bounds);
 
@@ -343,6 +348,7 @@ JsonValue SettingsToJson(const AppSettings& s, bool include_runtime_meta) {
     j.set("default_sort", s.default_sort);
 
     j.set("kpi_cpu", s.kpi_cpu);
+    j.set("kpi_cpu_temp", s.kpi_cpu_temp);
     j.set("kpi_ram", s.kpi_ram);
     j.set("kpi_gpu", s.kpi_gpu);
     j.set("kpi_gpu_temp", s.kpi_gpu_temp);
@@ -420,6 +426,8 @@ bool ApplyJsonPatchToSettings(AppSettings& s, const JsonValue& patch) {
     read_bool("close_to_tray", s.close_to_tray);
     read_bool("minimize_to_tray", s.minimize_to_tray);
     read_bool("show_tray_icon", s.show_tray_icon);
+    read_str("tray_icon_mode", s.tray_icon_mode);
+    read_bool("tray_live_tooltip", s.tray_live_tooltip);
     read_bool("always_on_top", s.always_on_top);
     read_bool("remember_window_bounds", s.remember_window_bounds);
 
@@ -435,6 +443,7 @@ bool ApplyJsonPatchToSettings(AppSettings& s, const JsonValue& patch) {
     read_str("default_sort", s.default_sort);
 
     read_bool("kpi_cpu", s.kpi_cpu);
+    read_bool("kpi_cpu_temp", s.kpi_cpu_temp);
     read_bool("kpi_ram", s.kpi_ram);
     read_bool("kpi_gpu", s.kpi_gpu);
     read_bool("kpi_gpu_temp", s.kpi_gpu_temp);

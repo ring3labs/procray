@@ -8,6 +8,7 @@
 #include "core/process_scanner.hpp"
 #include "core/settings.hpp"
 #include "core/updater.hpp"
+#include "gui/tray_icon_renderer.hpp"
 #include "gui/ui_bundle.hpp"
 #include "resource.h"
 
@@ -20,6 +21,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cmath>
 #include <condition_variable>
 #include <cwchar>
 #include <functional>
@@ -40,21 +42,31 @@ constexpr UINT WM_APP_TRAY = WM_APP + 2;
 constexpr UINT WM_APP_SHOW_WINDOW = WM_APP + 3;
 constexpr UINT WM_APP_AUTO_INSTALL_READY = WM_APP + 4;
 constexpr UINT WM_APP_UPDATE_NOTIFY = WM_APP + 5;
+constexpr UINT WM_APP_TRAY_SAMPLE = WM_APP + 6;
 constexpr UINT_PTR IDT_CAPTURE_PREVIEW = 9001;
 constexpr UINT_PTR IDT_AUTO_UPDATE_CHECK = 9002;
 constexpr UINT_PTR IDT_PERIODIC_UPDATE_CHECK = 9003;
+constexpr UINT_PTR IDT_TRAY_TICK = 9004;
 constexpr DWORD kDwmUseImmersiveDarkMode = 20;
 constexpr DWORD kDwmUseImmersiveDarkModeLegacy = 19;
 constexpr DWORD kDwmWindowCornerPreference = 33;
 constexpr DWORD kDwmBorderColor = 34;
 constexpr DWORD kDwmCornerRound = 2;
 
+constexpr UINT IDM_TRAY_STATUS = 40000;
 constexpr UINT IDM_TRAY_OPEN = 40001;
 constexpr UINT IDM_TRAY_HARDWARE = 40002;
 constexpr UINT IDM_TRAY_LOCKS = 40003;
 constexpr UINT IDM_TRAY_PORTS = 40004;
 constexpr UINT IDM_TRAY_SETTINGS = 40005;
 constexpr UINT IDM_TRAY_QUIT = 40006;
+constexpr UINT IDM_TRAY_TOPMOST = 40007;
+constexpr UINT IDM_TRAY_ICON_LOGO = 40010;
+constexpr UINT IDM_TRAY_ICON_BAR = 40011;
+constexpr UINT IDM_TRAY_ICON_CPU_PCT = 40012;
+constexpr UINT IDM_TRAY_ICON_RAM_PCT = 40013;
+constexpr UINT IDM_TRAY_ICON_GPU_TEMP = 40014;
+constexpr UINT IDM_TRAY_ICON_CPU_TEMP = 40015;
 
 struct NativeStrings {
     const wchar_t* window_title;
@@ -70,6 +82,14 @@ struct NativeStrings {
     const wchar_t* upd_avail_body;
     const wchar_t* upd_ready_title;
     const wchar_t* upd_ready_body;
+    const wchar_t* tray_icon_menu;
+    const wchar_t* tray_icon_logo;
+    const wchar_t* tray_icon_bar;
+    const wchar_t* tray_icon_cpu_pct;
+    const wchar_t* tray_icon_ram_pct;
+    const wchar_t* tray_icon_gpu_temp;
+    const wchar_t* tray_icon_cpu_temp;
+    const wchar_t* tray_topmost;
 };
 
 NativeStrings GetNativeStrings(std::string_view lang) {
@@ -88,6 +108,14 @@ NativeStrings GetNativeStrings(std::string_view lang) {
             L"Найдена версия v%s. Нажмите, чтобы скачать и установить.",
             L"Обновление ProcRay готово",
             L"Версия v%s скачана и проверена (SHA-256). Нажмите для перезапуска.",
+            L"Иконка в трее",
+            L"Логотип ProcRay",
+            L"Шкала загрузки ЦП",
+            L"Загрузка ЦП (%)",
+            L"Загрузка ОЗУ (%)",
+            L"Температура GPU (°C)",
+            L"Температура CPU (°C)",
+            L"Поверх всех окон",
         };
     }
     if (lang == "uk") {
@@ -105,6 +133,14 @@ NativeStrings GetNativeStrings(std::string_view lang) {
             L"Знайдено версію v%s. Натисніть, щоб завантажити та оновити.",
             L"Оновлення ProcRay готове",
             L"Версію v%s завантажено та перевірено (SHA-256). Натисніть для перезапуску.",
+            L"Іконка в треї",
+            L"Логотип ProcRay",
+            L"Шкала завантаження ЦП",
+            L"Завантаження ЦП (%)",
+            L"Завантаження ОЗП (%)",
+            L"Температура GPU (°C)",
+            L"Температура CPU (°C)",
+            L"Поверх усіх вікон",
         };
     }
     if (lang == "de") {
@@ -122,6 +158,14 @@ NativeStrings GetNativeStrings(std::string_view lang) {
             L"Version v%s ist verfügbar. Klicken zum Herunterladen & Installieren.",
             L"ProcRay-Update bereit",
             L"Version v%s wurde geprüft (SHA-256). Klicken zum Neustart.",
+            L"Tray-Symbol",
+            L"ProcRay-Logo",
+            L"CPU-Balken",
+            L"CPU-Last (%)",
+            L"RAM-Auslastung (%)",
+            L"GPU-Temperatur (°C)",
+            L"CPU-Temperatur (°C)",
+            L"Immer im Vordergrund",
         };
     }
     if (lang == "es") {
@@ -139,6 +183,14 @@ NativeStrings GetNativeStrings(std::string_view lang) {
             L"Versión v%s disponible. Haz clic para descargar e instalar.",
             L"Actualización de ProcRay lista",
             L"Versión v%s verificada (SHA-256). Haz clic para reiniciar.",
+            L"Icono de bandeja",
+            L"Logo de ProcRay",
+            L"Barra de CPU",
+            L"Carga de CPU (%)",
+            L"Uso de RAM (%)",
+            L"Temp. GPU (°C)",
+            L"Temp. CPU (°C)",
+            L"Siempre encima",
         };
     }
     if (lang == "zh") {
@@ -156,6 +208,14 @@ NativeStrings GetNativeStrings(std::string_view lang) {
             L"新版本 v%s 已发布，点击下载并安装。",
             L"ProcRay 更新已就绪",
             L"版本 v%s 已下载并完成 SHA-256 校验，点击重启应用。",
+            L"托盘图标",
+            L"ProcRay 图标",
+            L"CPU 负载条",
+            L"CPU 负载 (%)",
+            L"内存占用 (%)",
+            L"GPU 温度 (°C)",
+            L"CPU 温度 (°C)",
+            L"窗口置顶",
         };
     }
     return {
@@ -172,6 +232,14 @@ NativeStrings GetNativeStrings(std::string_view lang) {
         L"Version v%s is available. Click to download and install.",
         L"ProcRay Update Ready",
         L"Version v%s is downloaded and SHA-256 verified. Click to restart.",
+        L"Tray Icon",
+        L"ProcRay Logo",
+        L"CPU Load Bar",
+        L"CPU Load (%)",
+        L"RAM Usage (%)",
+        L"GPU Temp (°C)",
+        L"CPU Temp (°C)",
+        L"Always on Top",
     };
 }
 
@@ -334,6 +402,25 @@ struct UiBridge {
     std::string pending_notify_status;
     std::string pending_notify_version;
 
+    TrayIconSample tray_sample{};
+    bool has_disk_temp = false;
+    int disk_temp_c = 0;
+    bool has_tray_sample = false;
+
+    void publish_tray_sample(const TrayIconSample& s, bool has_dt, int dt_c) {
+        HWND target = nullptr;
+        {
+            std::lock_guard<std::mutex> lk(mtx);
+            if (!alive || !hwnd) return;
+            tray_sample = s;
+            has_disk_temp = has_dt;
+            disk_temp_c = dt_c;
+            has_tray_sample = true;
+            target = hwnd;
+        }
+        PostMessageW(target, WM_APP_TRAY_SAMPLE, 0, 0);
+    }
+
     void enqueue_outbound(std::string json_utf8) {
         HWND target = nullptr;
         {
@@ -393,6 +480,10 @@ public:
         if (tray_icon_) {
             DestroyIcon(tray_icon_);
             tray_icon_ = nullptr;
+        }
+        if (dynamic_tray_icon_) {
+            DestroyIcon(dynamic_tray_icon_);
+            dynamic_tray_icon_ = nullptr;
         }
         if (bg_brush_) {
             DeleteObject(bg_brush_);
@@ -538,6 +629,9 @@ private:
     HWND hwnd_ = nullptr;
     HBRUSH bg_brush_ = nullptr;
     HICON tray_icon_ = nullptr;
+    HICON dynamic_tray_icon_ = nullptr;
+    std::string last_tray_icon_key_;
+    std::wstring last_tray_tip_;
     NOTIFYICONDATAW nid_{};
     bool tray_added_ = false;
     bool hidden_in_tray_ = false;
@@ -679,6 +773,8 @@ private:
                 if (lp != 0 && _wcsicmp(reinterpret_cast<LPCWSTR>(lp), L"ImmersiveColorSet") == 0) {
                     apply_native_theme();
                     push_settings_to_ui();
+                    last_tray_icon_key_.clear();
+                    update_tray_visuals(true);
                 }
                 return 0;
 
@@ -731,6 +827,10 @@ private:
                 return 0;
             }
 
+            case WM_APP_TRAY_SAMPLE:
+                update_tray_visuals(false);
+                return 0;
+
             case WM_APP_TRAY:
                 if (lp == WM_LBUTTONUP || lp == WM_LBUTTONDBLCLK) {
                     restore_from_tray();
@@ -758,6 +858,41 @@ private:
                     case IDM_TRAY_SETTINGS:
                         restore_from_tray("settings");
                         return 0;
+                    case IDM_TRAY_TOPMOST: {
+                        AppSettings next;
+                        {
+                            std::lock_guard<std::mutex> lk(settings_mtx_);
+                            settings_.always_on_top = !settings_.always_on_top;
+                            next = settings_;
+                        }
+                        if (opts_.capture_preview_path.empty()) SaveSettingsToDisk(next);
+                        apply_always_on_top();
+                        push_settings_to_ui();
+                        return 0;
+                    }
+                    case IDM_TRAY_ICON_LOGO:
+                    case IDM_TRAY_ICON_BAR:
+                    case IDM_TRAY_ICON_CPU_PCT:
+                    case IDM_TRAY_ICON_RAM_PCT:
+                    case IDM_TRAY_ICON_GPU_TEMP:
+                    case IDM_TRAY_ICON_CPU_TEMP: {
+                        const char* modes[] = {"logo", "cpu_bar", "cpu_pct", "ram_pct", "gpu_temp", "cpu_temp"};
+                        int idx = static_cast<int>(LOWORD(wp) - IDM_TRAY_ICON_LOGO);
+                        if (idx >= 0 && idx < 6) {
+                            AppSettings next;
+                            {
+                                std::lock_guard<std::mutex> lk(settings_mtx_);
+                                settings_.tray_icon_mode = modes[idx];
+                                next = settings_;
+                            }
+                            if (opts_.capture_preview_path.empty()) SaveSettingsToDisk(next);
+                            last_tray_icon_key_.clear();
+                            sync_tray_timer();
+                            update_tray_visuals(true);
+                            push_settings_to_ui();
+                        }
+                        return 0;
+                    }
                     case IDM_TRAY_QUIT:
                         save_window_placement();
                         really_quit_ = true;
@@ -804,12 +939,21 @@ private:
                     }
                     return 0;
                 }
+                if (wp == IDT_TRAY_TICK) {
+                    AppSettings s = copy_settings();
+                    if (tray_added_ && (s.tray_icon_mode != "logo" || s.tray_live_tooltip) &&
+                        (hidden_in_tray_ || IsIconic(hwnd_))) {
+                        enqueue_worker(R"({"action":"tray_sample"})");
+                    }
+                    return 0;
+                }
                 break;
 
             case WM_DESTROY:
                 KillTimer(hwnd, IDT_CAPTURE_PREVIEW);
                 KillTimer(hwnd, IDT_AUTO_UPDATE_CHECK);
                 KillTimer(hwnd, IDT_PERIODIC_UPDATE_CHECK);
+                KillTimer(hwnd, IDT_TRAY_TICK);
                 remove_tray_icon();
                 PostQuitMessage(0);
                 return 0;
@@ -868,9 +1012,110 @@ private:
         const AppSettings s = copy_settings();
         const NativeStrings str = GetNativeStrings(ResolveEffectiveLanguage(s.language));
         SetWindowTextW(hwnd_, str.window_title);
-        if (tray_added_) {
-            wcscpy_s(nid_.szTip, str.window_title);
-            Shell_NotifyIconW(NIM_MODIFY, &nid_);
+        update_tray_visuals(true);
+    }
+
+    void sync_tray_timer() {
+        if (!hwnd_ || !opts_.capture_preview_path.empty()) return;
+        const AppSettings s = copy_settings();
+        const bool need_bg_tick = tray_added_ && (hidden_in_tray_ || IsIconic(hwnd_)) &&
+                                  (s.tray_icon_mode != "logo");
+        if (need_bg_tick) {
+            SetTimer(hwnd_, IDT_TRAY_TICK, 2500, nullptr);
+        } else {
+            KillTimer(hwnd_, IDT_TRAY_TICK);
+        }
+    }
+
+    void update_tray_visuals(bool force) {
+        if (!hwnd_ || !tray_added_) return;
+        const AppSettings s = copy_settings();
+        const NativeStrings str = GetNativeStrings(ResolveEffectiveLanguage(s.language));
+
+        TrayIconSample sample{};
+        bool has_sample = false;
+        bool has_dt = false;
+        int dt_c = 0;
+        {
+            std::lock_guard<std::mutex> lk(bridge_->mtx);
+            has_sample = bridge_->has_tray_sample;
+            sample = bridge_->tray_sample;
+            has_dt = bridge_->has_disk_temp;
+            dt_c = bridge_->disk_temp_c;
+        }
+
+        // Build tooltip (keeps "ProcRay - мониторинг" prefix on line 1, strictly < 128 wchar)
+        std::wstring tip = str.window_title;
+        if (s.tray_live_tooltip && has_sample) {
+            wchar_t extra[96]{};
+            std::wstring gpu_part, disk_part, cpu_part;
+            if (sample.has_cpu_temp) {
+                wchar_t b[24]{};
+                swprintf_s(b, L" %d\u00B0C", sample.cpu_temp_c);
+                cpu_part = b;
+            }
+            if (sample.has_gpu_temp) {
+                wchar_t b[24]{};
+                swprintf_s(b, L" | GPU %d\u00B0C", sample.gpu_temp_c);
+                gpu_part = b;
+            }
+            if (has_dt) {
+                wchar_t b[24]{};
+                swprintf_s(b, L" | Disk %d\u00B0C", dt_c);
+                disk_part = b;
+            }
+            swprintf_s(extra, L"\nCPU %d%%%s | RAM %d%%%s%s",
+                       sample.cpu_pct, cpu_part.c_str(), sample.ram_pct,
+                       gpu_part.c_str(), disk_part.c_str());
+            tip += extra;
+            if (tip.size() >= 127) tip.resize(126);
+        }
+
+        const int icon_sz = GetSystemMetricsForDpi(SM_CXSMICON, get_dpi());
+        const bool light_tb = IsTaskbarLightTheme();
+        const std::string desired_key =
+            (s.tray_icon_mode == "logo")
+                ? std::string("logo")
+                : BuildTrayIconKey(s.tray_icon_mode, sample, light_tb, icon_sz);
+
+        const bool icon_changed = force || (desired_key != last_tray_icon_key_);
+        const bool tip_changed = force || (tip != last_tray_tip_);
+        if (!icon_changed && !tip_changed) return;
+
+        NOTIFYICONDATAW mod = nid_;
+        mod.uFlags = 0;
+
+        if (icon_changed) {
+            if (s.tray_icon_mode == "logo" || desired_key.empty()) {
+                mod.hIcon = tray_icon_ ? tray_icon_ : LoadIconW(nullptr, IDI_APPLICATION);
+                if (dynamic_tray_icon_) {
+                    DestroyIcon(dynamic_tray_icon_);
+                    dynamic_tray_icon_ = nullptr;
+                }
+            } else {
+                HICON next_ico = RenderDynamicTrayIcon(s.tray_icon_mode, sample, light_tb, icon_sz);
+                if (next_ico) {
+                    if (dynamic_tray_icon_) DestroyIcon(dynamic_tray_icon_);
+                    dynamic_tray_icon_ = next_ico;
+                    mod.hIcon = dynamic_tray_icon_;
+                } else {
+                    mod.hIcon = tray_icon_ ? tray_icon_ : LoadIconW(nullptr, IDI_APPLICATION);
+                }
+            }
+            nid_.hIcon = mod.hIcon;
+            mod.uFlags |= NIF_ICON;
+            last_tray_icon_key_ = desired_key;
+        }
+
+        if (tip_changed) {
+            wcscpy_s(mod.szTip, tip.c_str());
+            wcscpy_s(nid_.szTip, tip.c_str());
+            mod.uFlags |= NIF_TIP;
+            last_tray_tip_ = tip;
+        }
+
+        if (mod.uFlags != 0) {
+            Shell_NotifyIconW(NIM_MODIFY, &mod);
         }
     }
 
@@ -879,9 +1124,11 @@ private:
         const AppSettings s = copy_settings();
         if (s.show_tray_icon || hidden_in_tray_) {
             if (!tray_added_) add_tray_icon();
+            update_tray_visuals(false);
         } else {
             if (tray_added_) remove_tray_icon();
         }
+        sync_tray_timer();
     }
 
     void save_window_placement() {
@@ -923,12 +1170,19 @@ private:
         nid_.hIcon = tray_icon_ ? tray_icon_ : LoadIconW(nullptr, IDI_APPLICATION);
         wcscpy_s(nid_.szTip, str.window_title);
         tray_added_ = Shell_NotifyIconW(NIM_ADD, &nid_) != FALSE;
+        if (tray_added_) {
+            last_tray_icon_key_.clear();
+            update_tray_visuals(true);
+            sync_tray_timer();
+        }
     }
 
     void remove_tray_icon() {
+        if (hwnd_) KillTimer(hwnd_, IDT_TRAY_TICK);
         if (!tray_added_) return;
         Shell_NotifyIconW(NIM_DELETE, &nid_);
         tray_added_ = false;
+        last_tray_icon_key_.clear();
     }
 
     void hide_to_tray() {
@@ -949,6 +1203,7 @@ private:
         }
         SetProcessWorkingSetSize(GetCurrentProcess(), static_cast<SIZE_T>(-1),
                                  static_cast<SIZE_T>(-1));
+        sync_tray_timer();
     }
 
     void restore_from_tray(const char* target_tab = nullptr, const char* scroll_sec = nullptr) {
@@ -1024,12 +1279,56 @@ private:
         if (!menu) return;
         const AppSettings s = copy_settings();
         const NativeStrings str = GetNativeStrings(ResolveEffectiveLanguage(s.language));
+
+        TrayIconSample sample{};
+        bool has_sample = false;
+        {
+            std::lock_guard<std::mutex> lk(bridge_->mtx);
+            has_sample = bridge_->has_tray_sample;
+            sample = bridge_->tray_sample;
+        }
+        if (has_sample) {
+            wchar_t hdr[128]{};
+            if (sample.has_gpu_temp && sample.has_cpu_temp) {
+                swprintf_s(hdr, L"CPU %d%% (%d\u00B0C) \u00B7 RAM %d%% \u00B7 GPU %d\u00B0C",
+                           sample.cpu_pct, sample.cpu_temp_c, sample.ram_pct, sample.gpu_temp_c);
+            } else if (sample.has_gpu_temp) {
+                swprintf_s(hdr, L"CPU %d%% \u00B7 RAM %d%% \u00B7 GPU %d\u00B0C",
+                           sample.cpu_pct, sample.ram_pct, sample.gpu_temp_c);
+            } else {
+                swprintf_s(hdr, L"CPU %d%% \u00B7 RAM %d%%", sample.cpu_pct, sample.ram_pct);
+            }
+            AppendMenuW(menu, MF_STRING | MF_GRAYED | MF_DISABLED, IDM_TRAY_STATUS, hdr);
+            AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+        }
+
         AppendMenuW(menu, MF_STRING, IDM_TRAY_OPEN, str.tray_open);
         SetMenuDefaultItem(menu, IDM_TRAY_OPEN, FALSE);
         AppendMenuW(menu, MF_STRING, IDM_TRAY_HARDWARE, str.tray_hardware);
         AppendMenuW(menu, MF_STRING, IDM_TRAY_LOCKS, str.tray_locks);
         AppendMenuW(menu, MF_STRING, IDM_TRAY_PORTS, str.tray_ports);
         AppendMenuW(menu, MF_STRING, IDM_TRAY_SETTINGS, str.tray_settings);
+        AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+
+        HMENU ico_menu = CreatePopupMenu();
+        if (ico_menu) {
+            AppendMenuW(ico_menu, MF_STRING, IDM_TRAY_ICON_LOGO, str.tray_icon_logo);
+            AppendMenuW(ico_menu, MF_STRING, IDM_TRAY_ICON_BAR, str.tray_icon_bar);
+            AppendMenuW(ico_menu, MF_STRING, IDM_TRAY_ICON_CPU_PCT, str.tray_icon_cpu_pct);
+            AppendMenuW(ico_menu, MF_STRING, IDM_TRAY_ICON_RAM_PCT, str.tray_icon_ram_pct);
+            AppendMenuW(ico_menu, MF_STRING, IDM_TRAY_ICON_GPU_TEMP, str.tray_icon_gpu_temp);
+            AppendMenuW(ico_menu, MF_STRING, IDM_TRAY_ICON_CPU_TEMP, str.tray_icon_cpu_temp);
+            UINT sel_id = IDM_TRAY_ICON_LOGO;
+            if (s.tray_icon_mode == "cpu_bar") sel_id = IDM_TRAY_ICON_BAR;
+            else if (s.tray_icon_mode == "cpu_pct") sel_id = IDM_TRAY_ICON_CPU_PCT;
+            else if (s.tray_icon_mode == "ram_pct") sel_id = IDM_TRAY_ICON_RAM_PCT;
+            else if (s.tray_icon_mode == "gpu_temp") sel_id = IDM_TRAY_ICON_GPU_TEMP;
+            else if (s.tray_icon_mode == "cpu_temp") sel_id = IDM_TRAY_ICON_CPU_TEMP;
+            CheckMenuRadioItem(ico_menu, IDM_TRAY_ICON_LOGO, IDM_TRAY_ICON_CPU_TEMP, sel_id, MF_BYCOMMAND);
+            AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(ico_menu), str.tray_icon_menu);
+        }
+
+        AppendMenuW(menu, MF_STRING | (s.always_on_top ? MF_CHECKED : 0), IDM_TRAY_TOPMOST, str.tray_topmost);
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
         AppendMenuW(menu, MF_STRING, IDM_TRAY_QUIT, str.tray_quit);
 
@@ -1347,11 +1646,38 @@ private:
         auto build_hw_opts = [](const AppSettings& s, const std::string& tab) {
             const bool on_hw = (tab == "hardware");
             HardwareSampleOptions o{};
-            o.sample_gpu = s.hw_gpu && (on_hw || s.kpi_gpu || s.kpi_gpu_temp);
+            const bool need_gpu_tray = (s.tray_icon_mode == "gpu_temp" || s.tray_live_tooltip);
+            o.sample_gpu = s.hw_gpu && (on_hw || s.kpi_gpu || s.kpi_gpu_temp || need_gpu_tray);
             o.sample_disks = s.hw_disks && (on_hw || s.kpi_disk || s.kpi_disk_temp);
             o.sample_network = s.hw_network;
-            o.sample_sensors = s.hw_sensors || s.kpi_gpu_temp || s.kpi_disk_temp;
+            o.sample_sensors = s.hw_sensors || s.kpi_cpu_temp || s.kpi_gpu_temp || s.kpi_disk_temp ||
+                               s.tray_icon_mode == "gpu_temp" || s.tray_icon_mode == "cpu_temp" ||
+                               s.tray_live_tooltip;
             return o;
+        };
+
+        auto publish_from_snap = [&](const SystemSnapshot& snap, const HardwareSnapshot& hw) {
+            TrayIconSample ts{};
+            ts.cpu_pct = static_cast<int>(std::lround(std::clamp(snap.total_cpu_percent, 0.0, 100.0)));
+            ts.ram_pct = static_cast<int>(std::lround(std::clamp(snap.ram_percent, 0.0, 100.0)));
+            if (!hw.gpus.empty() && hw.gpus[0].has_temp) {
+                ts.has_gpu_temp = true;
+                ts.gpu_temp_c = hw.gpus[0].temp_c;
+            }
+            if (hw.has_cpu_temp) {
+                ts.has_cpu_temp = true;
+                ts.cpu_temp_c = hw.cpu_temp_c;
+                ts.cpu_temp_acpi = (hw.cpu_temp_source == "ACPI");
+            }
+            bool has_dt = false;
+            int max_dt = 0;
+            for (const auto& d : hw.disks) {
+                if (d.has_temp && (!has_dt || d.temp_c > max_dt)) {
+                    has_dt = true;
+                    max_dt = d.temp_c;
+                }
+            }
+            bridge_->publish_tray_sample(ts, has_dt, max_dt);
         };
 
         auto collect_new_icons = [&](const JsonValue& list_arr, bool include_icons) -> JsonValue {
@@ -1406,6 +1732,7 @@ private:
 
                 auto snap = scanner.capture_snapshot();
                 auto hw = hw_monitor.capture(build_hw_opts(cur_settings, init_tab));
+                publish_from_snap(snap, hw);
                 auto listen_ports = PortScanner::scan(0, true);
                 JsonValue snap_json = ProcessScanner::snapshot_to_json(
                     snap, static_cast<size_t>(cur_settings.max_processes), "", cur_settings.default_sort);
@@ -1447,6 +1774,7 @@ private:
                     std::clamp<int64_t>(req.get_int("limit", cur_settings.max_processes), 20, 500));
                 auto snap = scanner.capture_snapshot();
                 auto hw = hw_monitor.capture(build_hw_opts(cur_settings, tab));
+                publish_from_snap(snap, hw);
                 auto listen_ports = PortScanner::scan(0, true);
                 JsonValue snap_json = ProcessScanner::snapshot_to_json(snap, limit, filter, sort_by);
                 JsonValue new_icons = snap_json.find("processes")
@@ -1462,6 +1790,18 @@ private:
                     msg.set("icons", std::move(new_icons));
                 }
                 bridge_->enqueue_outbound(msg.dump());
+            } else if (action == "tray_sample") {
+                HardwareSampleOptions o{};
+                o.sample_gpu = cur_settings.hw_gpu &&
+                               (cur_settings.tray_icon_mode == "gpu_temp" || cur_settings.tray_live_tooltip);
+                o.sample_disks = false;
+                o.sample_network = false;
+                o.sample_sensors = (cur_settings.tray_icon_mode == "gpu_temp" ||
+                                    cur_settings.tray_icon_mode == "cpu_temp" ||
+                                    cur_settings.tray_live_tooltip);
+                auto snap = scanner.capture_snapshot();
+                auto hw = hw_monitor.capture(o);
+                publish_from_snap(snap, hw);
             } else if (action == "ports") {
                 int64_t port_i = req.get_int("port", 0);
                 uint16_t port = (port_i > 0 && port_i <= 65535) ? static_cast<uint16_t>(port_i) : 0;

@@ -54,6 +54,7 @@ $Sources = @(
     'src\core\updater.cpp',
     'src\cli\cli_runner.cpp',
     'src\cli\mcp_server.cpp',
+    'src\gui\tray_icon_renderer.cpp',
     'src\gui\main_window.cpp'
 ) | ForEach-Object { "`"$(Join-Path $Root $_)`"" }
 
@@ -63,7 +64,7 @@ $Libs = @(
     'user32.lib', 'gdi32.lib', 'shell32.lib', 'ole32.lib', 'oleaut32.lib',
     'uuid.lib', 'shlwapi.lib', 'advapi32.lib', 'dwmapi.lib', 'iphlpapi.lib',
     'ws2_32.lib', 'rstrtmgr.lib', 'psapi.lib', 'version.lib', 'windowscodecs.lib',
-    'winhttp.lib', 'bcrypt.lib', 'dxgi.lib', 'pdh.lib', 'powrprof.lib'
+    'winhttp.lib', 'bcrypt.lib', 'dxgi.lib', 'pdh.lib', 'powrprof.lib', 'wbemuuid.lib'
 ) -join ' '
 
 $BatchFile = Join-Path $BuildDir 'compile_msvc.cmd'

@@ -7,6 +7,7 @@
 #include <pdhmsg.h>
 #include <powerbase.h>
 #include <psapi.h>
+#include <wbemidl.h>
 #include <winioctl.h>
 
 #include <algorithm>
@@ -413,6 +414,8 @@ void HardwareMonitor::init_pdh() {
     add_counter(L"\\PhysicalDisk(*)\\% Disk Time", pdh_disk_time_);
     add_counter(L"\\PhysicalDisk(*)\\Disk Read Bytes/sec", pdh_disk_read_);
     add_counter(L"\\PhysicalDisk(*)\\Disk Write Bytes/sec", pdh_disk_write_);
+    add_counter(L"\\Thermal Zone Information(*)\\High Precision Temperature", pdh_thermal_hp_);
+    add_counter(L"\\Thermal Zone Information(*)\\Temperature", pdh_thermal_k_);
 
     if (PdhCollectQueryData(query) == ERROR_SUCCESS) {
         pdh_primed_ = true;
@@ -472,9 +475,347 @@ void HardwareMonitor::shutdown_nvml() {
     }
 }
 
-void HardwareMonitor::sample_cpu_and_memory(HardwareSnapshot& out) {
+namespace {
+
+#pragma pack(push, 1)
+struct HwInfoHeader {
+    DWORD dwSignature;
+    DWORD dwVersion;
+    DWORD dwRevision;
+    long long poll_time;
+    DWORD dwOffsetOfSensorSection;
+    DWORD dwSizeOfSensorElement;
+    DWORD dwNumSensorElements;
+    DWORD dwOffsetOfReadingSection;
+    DWORD dwSizeOfReadingElement;
+    DWORD dwNumReadingElements;
+};
+
+struct HwInfoReadingElement {
+    DWORD tReading; // 1 == SENSOR_TYPE_TEMP
+    DWORD dwSensorIndex;
+    DWORD dwReadingID;
+    char szLabelOrig[128];
+    char szLabelUser[128];
+    char szUnit[16];
+    double Value;
+    double ValueMin;
+    double ValueMax;
+    double ValueAvg;
+};
+
+struct CoreTempSharedData {
+    unsigned int uiLoad[256];
+    unsigned int uiTjMax[128];
+    unsigned int uiCoreCnt;
+    unsigned int uiCpuCnt;
+    float fTemp[256];
+    float fVID;
+    float fCPUSpeed;
+    float fFSBSpeed;
+    float fMultiplier;
+    char sCPUName[100];
+    unsigned char ucFahrenheit;
+    unsigned char ucDeltaToTjMax;
+};
+#pragma pack(pop)
+
+int CpuTempLabelRank(std::string_view label_raw) {
+    std::string l = ToLowerAscii(label_raw);
+    if (l.find("gpu") != std::string::npos || l.find("nvme") != std::string::npos ||
+        l.find("drive") != std::string::npos || l.find("disk") != std::string::npos ||
+        l.find("dimm") != std::string::npos || l.find("memory") != std::string::npos ||
+        l.find("pch") != std::string::npos || l.find("vrm") != std::string::npos ||
+        l.find("motherboard") != std::string::npos || l.find("distance") != std::string::npos ||
+        l.find("tjmax") != std::string::npos || l.find("limit") != std::string::npos) {
+        return 0;
+    }
+    if (l.find("cpu package") != std::string::npos || l.find("tctl/tdie") != std::string::npos) return 100;
+    if (l.find("cpu die") != std::string::npos || l.find("tdie") != std::string::npos ||
+        l.find("tctl") != std::string::npos) return 90;
+    if (l.find("core average") != std::string::npos || l.find("core max") != std::string::npos) return 80;
+    if (l == "cpu" || l.find("cpu temp") != std::string::npos || l.find("cpu (") != std::string::npos) return 75;
+    if (l.find("core #") != std::string::npos || l.find("p-core") != std::string::npos ||
+        l.find("cpu core") != std::string::npos) return 60;
+    if (l.find("package") != std::string::npos) return 50;
+    return 0;
+}
+
+} // namespace
+
+bool HardwareMonitor::read_cpu_temp_hwinfo(int& temp_c_out) {
+    const uint64_t now = GetTickCount64();
+    if (now < next_hwinfo_probe_tick_) return false;
+
+    HANDLE map = OpenFileMappingW(FILE_MAP_READ, FALSE, L"Global\\HWiNFO_SENS_SM2");
+    if (!map) {
+        next_hwinfo_probe_tick_ = now + 8000ULL;
+        return false;
+    }
+
+    const void* view = MapViewOfFile(map, FILE_MAP_READ, 0, 0, 0);
+    if (!view) {
+        CloseHandle(map);
+        next_hwinfo_probe_tick_ = now + 8000ULL;
+        return false;
+    }
+
+    MEMORY_BASIC_INFORMATION mbi{};
+    size_t region_sz = 0;
+    if (VirtualQuery(view, &mbi, sizeof(mbi)) == sizeof(mbi)) {
+        region_sz = mbi.RegionSize;
+    }
+
+    bool found = false;
+    if (region_sz >= sizeof(HwInfoHeader)) {
+        const auto* hdr = static_cast<const HwInfoHeader*>(view);
+        if (hdr->dwSignature == 0x53695748u /* 'HWiS' */ &&
+            hdr->dwSizeOfReadingElement >= sizeof(HwInfoReadingElement) &&
+            hdr->dwNumReadingElements > 0 && hdr->dwNumReadingElements <= 4096) {
+            const uint64_t sec_end =
+                static_cast<uint64_t>(hdr->dwOffsetOfReadingSection) +
+                static_cast<uint64_t>(hdr->dwSizeOfReadingElement) * hdr->dwNumReadingElements;
+            if (sec_end <= region_sz) {
+                const auto* base = static_cast<const BYTE*>(view) + hdr->dwOffsetOfReadingSection;
+                int best_rank = 0;
+                double best_temp = 0.0;
+                for (DWORD i = 0; i < hdr->dwNumReadingElements; ++i) {
+                    const auto* el = reinterpret_cast<const HwInfoReadingElement*>(
+                        base + static_cast<size_t>(i) * hdr->dwSizeOfReadingElement);
+                    if (el->tReading != 1) continue;
+                    if (!std::isfinite(el->Value) || el->Value < 5.0 || el->Value > 125.0) continue;
+
+                    std::string orig(el->szLabelOrig, strnlen(el->szLabelOrig, sizeof(el->szLabelOrig)));
+                    std::string user(el->szLabelUser, strnlen(el->szLabelUser, sizeof(el->szLabelUser)));
+                    int rank = std::max(CpuTempLabelRank(orig), CpuTempLabelRank(user));
+                    if (rank > best_rank || (rank == best_rank && rank > 0 && el->Value > best_temp)) {
+                        best_rank = rank;
+                        best_temp = el->Value;
+                    }
+                }
+                if (best_rank > 0) {
+                    temp_c_out = static_cast<int>(std::lround(best_temp));
+                    found = true;
+                }
+            }
+        }
+    }
+
+    UnmapViewOfFile(view);
+    CloseHandle(map);
+    if (!found) {
+        next_hwinfo_probe_tick_ = now + 8000ULL;
+    }
+    return found;
+}
+
+bool HardwareMonitor::read_cpu_temp_coretemp(int& temp_c_out) {
+    const uint64_t now = GetTickCount64();
+    if (now < next_coretemp_probe_tick_) return false;
+
+    HANDLE map = OpenFileMappingW(FILE_MAP_READ, FALSE, L"CoreTempMappingObject");
+    if (!map) {
+        next_coretemp_probe_tick_ = now + 8000ULL;
+        return false;
+    }
+
+    const void* view = MapViewOfFile(map, FILE_MAP_READ, 0, 0, sizeof(CoreTempSharedData));
+    if (!view) {
+        CloseHandle(map);
+        next_coretemp_probe_tick_ = now + 8000ULL;
+        return false;
+    }
+
+    bool found = false;
+    const auto* ct = static_cast<const CoreTempSharedData*>(view);
+    const unsigned int cores = std::min<unsigned int>(ct->uiCoreCnt, 256u);
+    if (cores > 0 && ct->uiCpuCnt > 0 && ct->uiCpuCnt <= 16) {
+        float max_c = -100.0f;
+        for (unsigned int i = 0; i < cores; ++i) {
+            float raw = ct->fTemp[i];
+            if (!std::isfinite(raw)) continue;
+            float c = raw;
+            if (ct->ucDeltaToTjMax != 0 && i < 128 && ct->uiTjMax[i] >= 50 && ct->uiTjMax[i] <= 130) {
+                c = static_cast<float>(ct->uiTjMax[i]) - raw;
+            } else if (ct->ucFahrenheit != 0) {
+                c = (raw - 32.0f) * (5.0f / 9.0f);
+            }
+            if (c >= 5.0f && c <= 125.0f && c > max_c) {
+                max_c = c;
+            }
+        }
+        if (max_c >= 5.0f) {
+            temp_c_out = static_cast<int>(std::lround(max_c));
+            found = true;
+        }
+    }
+
+    UnmapViewOfFile(view);
+    CloseHandle(map);
+    if (!found) {
+        next_coretemp_probe_tick_ = now + 8000ULL;
+    }
+    return found;
+}
+
+bool HardwareMonitor::read_cpu_temp_wmi(const wchar_t* wmi_namespace, int& temp_c_out) {
+    const bool is_lhm = (std::wcscmp(wmi_namespace, L"ROOT\\LibreHardwareMonitor") == 0);
+    uint64_t& next_tick = is_lhm ? next_lhm_probe_tick_ : next_ohm_probe_tick_;
+    const uint64_t now = GetTickCount64();
+    if (now < next_tick) return false;
+
+    HRESULT com_hr = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    const bool need_uninit = (com_hr == S_OK || com_hr == S_FALSE);
+
+    bool found = false;
+    IWbemLocator* loc = nullptr;
+    HRESULT hr = CoCreateInstance(CLSID_WbemLocator, nullptr, CLSCTX_INPROC_SERVER,
+                                  IID_PPV_ARGS(&loc));
+    if (SUCCEEDED(hr) && loc) {
+        BSTR ns = SysAllocString(wmi_namespace);
+        IWbemServices* svc = nullptr;
+        hr = loc->ConnectServer(ns, nullptr, nullptr, nullptr, 0, nullptr, nullptr, &svc);
+        SysFreeString(ns);
+
+        if (SUCCEEDED(hr) && svc) {
+            CoSetProxyBlanket(svc, RPC_C_AUTHN_WINNT, RPC_C_AUTHZ_NONE, nullptr,
+                              RPC_C_AUTHN_LEVEL_CALL, RPC_C_IMP_LEVEL_IMPERSONATE,
+                              nullptr, EOAC_NONE);
+
+            BSTR wql = SysAllocString(L"WQL");
+            BSTR query = SysAllocString(
+                L"SELECT Name, Value FROM Sensor WHERE SensorType='Temperature'");
+            IEnumWbemClassObject* enm = nullptr;
+            hr = svc->ExecQuery(wql, query,
+                                WBEM_FLAG_FORWARD_ONLY | WBEM_FLAG_RETURN_IMMEDIATELY,
+                                nullptr, &enm);
+            SysFreeString(query);
+            SysFreeString(wql);
+
+            if (SUCCEEDED(hr) && enm) {
+                int best_rank = 0;
+                double best_temp = 0.0;
+                IWbemClassObject* obj = nullptr;
+                ULONG ret = 0;
+                while (enm->Next(250, 1, &obj, &ret) == S_OK && ret > 0 && obj) {
+                    VARIANT v_name{}, v_val{};
+                    VariantInit(&v_name);
+                    VariantInit(&v_val);
+                    if (SUCCEEDED(obj->Get(L"Name", 0, &v_name, nullptr, nullptr)) &&
+                        SUCCEEDED(obj->Get(L"Value", 0, &v_val, nullptr, nullptr)) &&
+                        v_name.vt == VT_BSTR && v_name.bstrVal) {
+                        double val = 0.0;
+                        bool has_num = false;
+                        if (v_val.vt == VT_R4) { val = v_val.fltVal; has_num = true; }
+                        else if (v_val.vt == VT_R8) { val = v_val.dblVal; has_num = true; }
+                        if (has_num && std::isfinite(val) && val >= 5.0 && val <= 125.0) {
+                            int rank = CpuTempLabelRank(WideToUtf8(v_name.bstrVal));
+                            if (rank > best_rank || (rank == best_rank && rank > 0 && val > best_temp)) {
+                                best_rank = rank;
+                                best_temp = val;
+                            }
+                        }
+                    }
+                    VariantClear(&v_name);
+                    VariantClear(&v_val);
+                    obj->Release();
+                }
+                if (best_rank > 0) {
+                    temp_c_out = static_cast<int>(std::lround(best_temp));
+                    found = true;
+                }
+                enm->Release();
+            }
+            svc->Release();
+        }
+        loc->Release();
+    }
+
+    if (need_uninit) {
+        CoUninitialize();
+    }
+
+    if (!found) {
+        next_tick = now + 20000ULL;
+    }
+    return found;
+}
+
+bool HardwareMonitor::read_cpu_temp_acpi_pdh(int& temp_c_out) {
+    if (!pdh_primed_) return false;
+    double best_c = -100.0;
+
+    if (pdh_thermal_hp_) {
+        ForEachPdhArrayItem(pdh_thermal_hp_, [&](std::wstring_view, double val) {
+            if (val > 2000.0 && val < 4200.0) {
+                double c = (val / 10.0) - 273.15;
+                if (c >= 5.0 && c <= 120.0 && c > best_c) best_c = c;
+            }
+        });
+    }
+    if (best_c < 5.0 && pdh_thermal_k_) {
+        ForEachPdhArrayItem(pdh_thermal_k_, [&](std::wstring_view, double val) {
+            if (val > 200.0 && val < 420.0) {
+                double c = val - 273.15;
+                if (c >= 5.0 && c <= 120.0 && c > best_c) best_c = c;
+            }
+        });
+    }
+    if (best_c >= 5.0) {
+        temp_c_out = static_cast<int>(std::lround(best_c));
+        return true;
+    }
+    return false;
+}
+
+bool HardwareMonitor::read_cpu_temp_hybrid(int& temp_c_out, std::string& source_out) {
+    const uint64_t now = GetTickCount64();
+    if (last_cpu_temp_tick_ != 0 && (now - last_cpu_temp_tick_) < 1200ULL) {
+        if (cached_has_cpu_temp_) {
+            temp_c_out = cached_cpu_temp_c_;
+            source_out = cached_cpu_temp_src_;
+            return true;
+        }
+        return false;
+    }
+    last_cpu_temp_tick_ = now;
+
+    int tc = 0;
+    if (read_cpu_temp_hwinfo(tc)) {
+        cached_has_cpu_temp_ = true; cached_cpu_temp_c_ = tc; cached_cpu_temp_src_ = "HWiNFO";
+    } else if (read_cpu_temp_coretemp(tc)) {
+        cached_has_cpu_temp_ = true; cached_cpu_temp_c_ = tc; cached_cpu_temp_src_ = "CoreTemp";
+    } else if (read_cpu_temp_wmi(L"ROOT\\LibreHardwareMonitor", tc)) {
+        cached_has_cpu_temp_ = true; cached_cpu_temp_c_ = tc; cached_cpu_temp_src_ = "LHM";
+    } else if (read_cpu_temp_wmi(L"ROOT\\OpenHardwareMonitor", tc)) {
+        cached_has_cpu_temp_ = true; cached_cpu_temp_c_ = tc; cached_cpu_temp_src_ = "OHM";
+    } else if (read_cpu_temp_acpi_pdh(tc)) {
+        cached_has_cpu_temp_ = true; cached_cpu_temp_c_ = tc; cached_cpu_temp_src_ = "ACPI";
+    } else {
+        cached_has_cpu_temp_ = false; cached_cpu_temp_c_ = 0; cached_cpu_temp_src_.clear();
+    }
+
+    if (cached_has_cpu_temp_) {
+        temp_c_out = cached_cpu_temp_c_;
+        source_out = cached_cpu_temp_src_;
+        return true;
+    }
+    return false;
+}
+
+void HardwareMonitor::sample_cpu_and_memory(HardwareSnapshot& out, bool read_sensors) {
     out.cpu_name = cpu_name_;
     out.uptime_seconds = GetTickCount64() / 1000ULL;
+
+    if (read_sensors) {
+        int tc = 0;
+        std::string src;
+        if (read_cpu_temp_hybrid(tc, src)) {
+            out.has_cpu_temp = true;
+            out.cpu_temp_c = tc;
+            out.cpu_temp_source = std::move(src);
+        }
+    }
 
     std::vector<ProcessorPowerInfo> ppi(logical_cores_);
     if (CallNtPowerInformation(ProcessorInformation, nullptr, 0,
@@ -943,13 +1284,13 @@ void HardwareMonitor::sample_power(HardwareSnapshot& out) {
 
 HardwareSnapshot HardwareMonitor::capture(const HardwareSampleOptions& opts) {
     HardwareSnapshot snap{};
-    sample_cpu_and_memory(snap);
-
-    if (pdh_query_ && (opts.sample_gpu || opts.sample_disks)) {
+    if (pdh_query_ && (opts.sample_gpu || opts.sample_disks || opts.sample_sensors)) {
         if (PdhCollectQueryData(static_cast<PDH_HQUERY>(pdh_query_)) == ERROR_SUCCESS) {
             pdh_primed_ = true;
         }
     }
+
+    sample_cpu_and_memory(snap, opts.sample_sensors);
 
     if (opts.sample_gpu) {
         sample_gpus(snap, opts.sample_sensors);
@@ -969,6 +1310,9 @@ JsonValue HardwareMonitor::to_json(const HardwareSnapshot& hw) {
     j.set("cpu_name", hw.cpu_name);
     j.set("cpu_clock_mhz", hw.cpu_clock_mhz);
     j.set("cpu_max_clock_mhz", hw.cpu_max_clock_mhz);
+    j.set("has_cpu_temp", hw.has_cpu_temp);
+    j.set("cpu_temp_c", hw.cpu_temp_c);
+    j.set("cpu_temp_source", hw.cpu_temp_source);
     j.set("uptime_seconds", hw.uptime_seconds);
     j.set("commit_used_bytes", hw.commit_used_bytes);
     j.set("commit_limit_bytes", hw.commit_limit_bytes);

@@ -5,12 +5,12 @@
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-fafafa?style=flat-square&labelColor=111115" alt="MIT License" /></a>
   <img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-38bdf8?style=flat-square&labelColor=111115" alt="Windows 10/11 x64" />
-  <img src="https://img.shields.io/badge/binary-~992%20KB%20single%20.exe-10b981?style=flat-square&labelColor=111115" alt="992 KB Single EXE" />
+  <img src="https://img.shields.io/badge/binary-~1.0%20MB%20single%20.exe-10b981?style=flat-square&labelColor=111115" alt="1 MB Single EXE" />
   <img src="https://img.shields.io/badge/MCP-ready%20(stdio)-ff4d00?style=flat-square&labelColor=111115" alt="MCP Ready" />
 </p>
 
 <p align="center">
-  <strong>Modern Windows replacement for scattered legacy diagnostic tools — in one ~992 KB native C++20 binary.</strong><br/>
+  <strong>Modern Windows replacement for scattered legacy diagnostic tools — in one ~1 MB native C++20 binary.</strong><br/>
   Instant file &amp; folder unlocker, TCP/UDP port radar, process &amp; freeze X-ray, CLI, and built-in MCP server for AI coding agents.
 </p>
 
@@ -22,8 +22,8 @@
 
 ## Why ProcRay?
 
-* **Built for weak PCs and heavy workloads:** One static **~992 KB** C++20 executable (`/MT` + `WebView2LoaderStatic.lib`) with **zero external DLLs**, zero Python/Node runtime, and zero 200 MB Electron overhead. Features a **native frameless Windows 11 titlebar** (DWM rounded corners, Aero Snap, integrated caption controls) and lives quietly in the **Windows System Tray** (on close `✕` or minimize `_`), automatically pausing polling (`0.0%` background CPU) and trimming idle memory while hidden.
-* **Customizable Hardware Telemetry (GPU, SSD / NVMe / HDD, Network, Power):** Pure user-mode hardware monitoring via DXGI 1.4, PDH, Storage IOCTLs (`NVMe`/`SSD`/`HDD` seek-penalty detection), `GetIfTable2`, and optional runtime NVML (`°C`, `W`, `Fan %`, `MHz`). Includes a dedicated **Hardware** tab, prominent color-coded **GPU &amp; Disk temperature badges**, and **10 customizable top-bar KPI widgets** (including standalone **GPU Temp** and **Disk Temp** sparkline cards) configurable in **Settings → Hardware &amp; Widgets**.
+* **Built for weak PCs and heavy workloads:** One static **~1.0 MB** C++20 executable (`/MT` + `WebView2LoaderStatic.lib`) with **zero external DLLs**, zero Python/Node runtime, and zero 200 MB Electron overhead. Features a **native frameless Windows 11 titlebar** (DWM rounded corners, Aero Snap, integrated caption controls) and lives quietly in the **Windows System Tray** with **dynamic GDI tray icon modes** (`Logo`, `CPU Bar`, `CPU %`, `RAM %`, `GPU °C`, `CPU °C`), **live hover tooltip**, and auto-pause (`0.0%` background CPU on static logo).
+* **Customizable Hardware Telemetry (CPU °C, GPU, SSD / NVMe / HDD, Network, Power):** Pure user-mode hardware monitoring via DXGI 1.4, PDH, Storage IOCTLs (`NVMe`/`SSD`/`HDD` seek-penalty detection), `GetIfTable2`, optional runtime NVML (`°C`, `W`, `Fan %`, `MHz`), and **hybrid Ring 3 CPU temperature** (`HWiNFO → Core Temp → LHM/OHM WMI → ACPI` fallback, zero kernel drivers). Includes a dedicated **Hardware** tab, prominent color-coded **CPU / GPU / Disk temperature badges**, and **11 customizable top-bar KPI widgets** configurable in **Settings → Hardware &amp; Widgets**.
 * **Dedicated Settings Page (`Ctrl+,`):** Full desktop preferences persisted in `%LOCALAPPDATA%\ProcRay\settings.json` — **Windows Autostart** (`HKCU\...\Run` with `--tray` silent startup option), configurable **Close/Minimize to Tray**, **Always on Top**, **Window Bounds Memory**, **Dark / Light / Auto (live Windows theme sync)** with native DWM titlebar sync, **6 Languages + System Auto** (`EN`, `RU`, `UK`, `DE`, `ES`, `ZH`) across UI, tray menu & native dialogs, compact table density, and configurable kill confirmation.
 * **Built-In SHA-256 Verified Auto-Updater &amp; Notifications:** Checks official GitHub Releases over HTTPS (`WinHTTP`), cryptographically verifies `procray.exe` against `SHA256SUMS.txt` using Windows CNG `BCrypt`, and performs an atomic zero-script binary swap & relaunch (with automatic UAC handoff if installed in `Program Files`). Features **full 6-language localization** (including error codes and bilingual release notes), a **persistent in-app update notification card** with live download progress, and **native Windows tray balloon alerts** when running in background.
 * **Instant File & Folder Unlocker:** Uses the official Windows **Restart Manager API** (`RmGetList`) combined with running executable & loaded DLL prefix scanning — drop any locked file or stuck `build/` folder to find and release every holding process in milliseconds.

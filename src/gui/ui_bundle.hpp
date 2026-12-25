@@ -250,6 +250,7 @@ body.unfocused .brand { opacity: 0.72; }
 .kpi-temp.cool { color: var(--emerald); background: var(--emerald-soft); border-color: rgba(16,185,129,0.28); }
 .kpi-temp.warm { color: var(--amber); background: var(--amber-soft); border-color: rgba(245,158,11,0.32); }
 .kpi-temp.hot  { color: var(--danger-text); background: var(--danger-soft); border-color: rgba(255,77,0,0.38); }
+.kpi-temp.acpi { color: var(--text-2); background: var(--surface-2); border-color: var(--border-strong); }
 .kpi-sub {
   font-size: 11px; color: var(--text-3); margin-top: 2px; font-variant-numeric: tabular-nums;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
@@ -662,6 +663,7 @@ pre.code {
   transition: background .1s;
 }
 .widget-item:nth-child(2n) { border-right: none; }
+.widget-item:last-child:nth-child(odd) { grid-column: 1 / -1; border-right: none; }
 .widget-item:hover { background: var(--surface-hover); }
 .widget-item-name { font-size: 12.5px; font-weight: 500; color: var(--text); }
 .widget-item-sub { font-size: 11px; color: var(--text-3); margin-top: 1px; }
@@ -728,7 +730,7 @@ pre.code {
         </g>
       </svg>
       <span class="brand-name">ProcRay</span>
-      <span class="badge" id="verBadge">v1.4.0</span>
+      <span class="badge" id="verBadge">v1.5.0</span>
       <button type="button" class="badge update-pill" id="updateBadge" style="display:none"></button>
       <span class="brand-org">ring3labs</span>
     </div>
@@ -762,10 +764,21 @@ pre.code {
     <div class="kpi" data-kpi="cpu" id="kpiCpuCard">
       <div class="kpi-info">
         <div class="kpi-label" data-i18n="kpi_cpu">CPU Load</div>
-        <div class="kpi-val" id="kpiCpu">--%</div>
+        <div class="kpi-val-row">
+          <div class="kpi-val" id="kpiCpu">--%</div>
+          <span class="kpi-temp" id="kpiCpuTemp" style="display:none">--°C</span>
+        </div>
         <div class="kpi-sub" id="kpiCores">--</div>
       </div>
       <svg class="spark" id="sparkCpu" viewBox="0 0 108 42"></svg>
+    </div>
+    <div class="kpi hidden-kpi" data-kpi="cpu_temp" id="kpiCpuTempCard">
+      <div class="kpi-info">
+        <div class="kpi-label" data-i18n="kpi_cpu_temp">CPU Temp</div>
+        <div class="kpi-val" id="kpiCpuTempVal">--°C</div>
+        <div class="kpi-sub" id="kpiCpuTempSub">--</div>
+      </div>
+      <svg class="spark" id="sparkCpuTemp" viewBox="0 0 108 42"></svg>
     </div>
     <div class="kpi" data-kpi="ram" id="kpiRamCard">
       <div class="kpi-info">
@@ -1102,6 +1115,31 @@ procray --mcp</pre>
                 </div>
                 <div class="s-row">
                   <div class="s-info">
+                    <div class="s-label" data-i18n="s_tray_mode">System tray icon mode</div>
+                    <div class="s-desc" data-i18n="s_tray_mode_desc">Display a live bar or numeric metric directly in the taskbar tray (dynamic GDI, taskbar-theme aware).</div>
+                  </div>
+                  <div class="s-ctrl">
+                    <select class="s-select" data-setting="tray_icon_mode">
+                      <option value="logo" data-i18n="tray_opt_logo">ProcRay Logo</option>
+                      <option value="cpu_bar" data-i18n="tray_opt_bar">CPU Load Bar</option>
+                      <option value="cpu_pct" data-i18n="tray_opt_cpu_pct">CPU Load (%)</option>
+                      <option value="ram_pct" data-i18n="tray_opt_ram_pct">RAM Usage (%)</option>
+                      <option value="gpu_temp" data-i18n="tray_opt_gpu_temp">GPU Temp (°C)</option>
+                      <option value="cpu_temp" data-i18n="tray_opt_cpu_temp">CPU Temp (°C)</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="s-row">
+                  <div class="s-info">
+                    <div class="s-label" data-i18n="s_tray_tip">Live metrics in tray tooltip</div>
+                    <div class="s-desc" data-i18n="s_tray_tip_desc">Show CPU %, RAM %, GPU °C and Disk °C when hovering over the tray icon.</div>
+                  </div>
+                  <div class="s-ctrl">
+                    <label class="switch"><input type="checkbox" data-setting="tray_live_tooltip"><span class="switch-track"></span></label>
+                  </div>
+                </div>
+                <div class="s-row">
+                  <div class="s-info">
                     <div class="s-label" data-i18n="s_topmost">Always on top</div>
                     <div class="s-desc" data-i18n="s_topmost_desc">Keep ProcRay pinned above other windows during live debugging.</div>
                   </div>
@@ -1193,6 +1231,10 @@ procray --mcp</pre>
                   <div class="widget-item">
                     <div><div class="widget-item-name" data-i18n="w_cpu">CPU Card</div><div class="widget-item-sub" data-i18n="w_cpu_sub">Load %, clock &amp; cores</div></div>
                     <label class="switch"><input type="checkbox" data-setting="kpi_cpu"><span class="switch-track"></span></label>
+                  </div>
+                  <div class="widget-item">
+                    <div><div class="widget-item-name" data-i18n="w_cpu_temp">CPU Temperature</div><div class="widget-item-sub" data-i18n="w_cpu_temp_sub">Hybrid Ring 3 (HWiNFO / LHM / ACPI)</div></div>
+                    <label class="switch"><input type="checkbox" data-setting="kpi_cpu_temp"><span class="switch-track"></span></label>
                   </div>
                   <div class="widget-item">
                     <div><div class="widget-item-name" data-i18n="w_ram">RAM Card</div><div class="widget-item-sub" data-i18n="w_ram_sub">Physical memory usage</div></div>
@@ -1398,7 +1440,7 @@ procray --mcp</pre>
                 <div class="upd-banner">
                   <div class="upd-top">
                     <div class="upd-meta">
-                      <span class="upd-ver" id="updCurrentVer">ProcRay v1.4.0</span>
+                      <span class="upd-ver" id="updCurrentVer">ProcRay v1.5.0</span>
                       <span class="pill muted" id="updStatusPill" data-i18n="upd_idle">Ready to check</span>
                     </div>
                     <div class="upd-actions">
@@ -1486,7 +1528,7 @@ procray --mcp</pre>
                       </g>
                     </svg>
                     <div>
-                      <div class="about-title" id="aboutTitle">ProcRay v1.4.0 · ring3labs</div>
+                      <div class="about-title" id="aboutTitle">ProcRay v1.5.0 · ring3labs</div>
                       <div class="about-sub" data-i18n="s_about_meta">Native Windows x64 C++20 · Pure Ring 3 · Zero Telemetry · MIT License</div>
                     </div>
                   </div>
@@ -2252,6 +2294,63 @@ procray --mcp</pre>
   });
 )JS";
 
+    static constexpr const char* kI18nJsTray = R"JS(
+  Object.assign(I18N.en, {
+    kpi_cpu_temp: 'CPU Temp', w_cpu_temp: 'CPU Temperature',
+    w_cpu_temp_sub: 'Hybrid Ring 3 (HWiNFO / CoreTemp / LHM / ACPI)',
+    cpu_temp_acpi_tip: 'ACPI Thermal Zone (may be static on desktops). Run HWiNFO (Shared Memory), Core Temp, or LibreHardwareMonitor for real CPU Package °C.',
+    cpu_temp_none: 'No Ring 3 source (HWiNFO / CoreTemp / LHM)',
+    s_tray_mode: 'System tray icon mode',
+    s_tray_mode_desc: 'Display a live bar or numeric metric directly in the taskbar tray (dynamic GDI, taskbar-theme aware).',
+    s_tray_tip: 'Live metrics in tray tooltip',
+    s_tray_tip_desc: 'Show CPU %, RAM %, GPU °C and Disk °C when hovering over the tray icon.',
+    tray_opt_logo: 'ProcRay Logo', tray_opt_bar: 'CPU Load Bar',
+    tray_opt_cpu_pct: 'CPU Load (%)', tray_opt_ram_pct: 'RAM Usage (%)',
+    tray_opt_gpu_temp: 'GPU Temp (°C)', tray_opt_cpu_temp: 'CPU Temp (°C)'
+  });
+  Object.assign(I18N.ru, {
+    kpi_cpu_temp: 'Темп. CPU', w_cpu_temp: 'Температура CPU',
+    w_cpu_temp_sub: 'Гибрид Ring 3 (HWiNFO / CoreTemp / LHM / ACPI)',
+    cpu_temp_acpi_tip: 'Зона ACPI (на десктопах бывает заглушкой BIOS). Для реальной °C процессора запустите HWiNFO (Shared Memory), Core Temp или LibreHardwareMonitor.',
+    cpu_temp_none: 'Нет источника Ring 3 (HWiNFO / CoreTemp / LHM)',
+    s_tray_mode: 'Режим иконки в трее',
+    s_tray_mode_desc: 'Показывает живую шкалу или цифры прямо в системном трее (динамический GDI под тему панели задач).',
+    s_tray_tip: 'Живая сводка при наведении на трей',
+    s_tray_tip_desc: 'Показывать ЦП %, ОЗУ %, GPU °C и диски °C в подсказке иконки трея.',
+    tray_opt_logo: 'Логотип ProcRay', tray_opt_bar: 'Шкала загрузки ЦП',
+    tray_opt_cpu_pct: 'Загрузка ЦП (%)', tray_opt_ram_pct: 'Загрузка ОЗУ (%)',
+    tray_opt_gpu_temp: 'Температура GPU (°C)', tray_opt_cpu_temp: 'Температура CPU (°C)'
+  });
+  Object.assign(I18N.uk, {
+    kpi_cpu_temp: 'Темп. CPU', w_cpu_temp: 'Температура CPU',
+    s_tray_mode: 'Режим іконки в треї', s_tray_tip: 'Жива зводка у підказці трею',
+    tray_opt_logo: 'Логотип ProcRay', tray_opt_bar: 'Шкала завантаження ЦП',
+    tray_opt_cpu_pct: 'Завантаження ЦП (%)', tray_opt_ram_pct: 'Завантаження ОЗП (%)',
+    tray_opt_gpu_temp: 'Температура GPU (°C)', tray_opt_cpu_temp: 'Температура CPU (°C)'
+  });
+  Object.assign(I18N.de, {
+    kpi_cpu_temp: 'CPU-Temp.', w_cpu_temp: 'CPU-Temperatur',
+    s_tray_mode: 'Tray-Symbol-Modus', s_tray_tip: 'Live-Werte im Tray-Tooltip',
+    tray_opt_logo: 'ProcRay-Logo', tray_opt_bar: 'CPU-Balken',
+    tray_opt_cpu_pct: 'CPU-Last (%)', tray_opt_ram_pct: 'RAM-Auslastung (%)',
+    tray_opt_gpu_temp: 'GPU-Temp. (°C)', tray_opt_cpu_temp: 'CPU-Temp. (°C)'
+  });
+  Object.assign(I18N.es, {
+    kpi_cpu_temp: 'Temp. CPU', w_cpu_temp: 'Temperatura CPU',
+    s_tray_mode: 'Modo de icono en bandeja', s_tray_tip: 'Métricas en vivo al pasar el cursor',
+    tray_opt_logo: 'Logo de ProcRay', tray_opt_bar: 'Barra de CPU',
+    tray_opt_cpu_pct: 'Carga de CPU (%)', tray_opt_ram_pct: 'Uso de RAM (%)',
+    tray_opt_gpu_temp: 'Temp. GPU (°C)', tray_opt_cpu_temp: 'Temp. CPU (°C)'
+  });
+  Object.assign(I18N.zh, {
+    kpi_cpu_temp: 'CPU 温度', w_cpu_temp: 'CPU 温度卡片',
+    s_tray_mode: '托盘图标显示模式', s_tray_tip: '托盘悬停显示实时摘要',
+    tray_opt_logo: 'ProcRay 图标', tray_opt_bar: 'CPU 负载条',
+    tray_opt_cpu_pct: 'CPU 负载 (%)', tray_opt_ram_pct: '内存占用 (%)',
+    tray_opt_gpu_temp: 'GPU 温度 (°C)', tray_opt_cpu_temp: 'CPU 温度 (°C)'
+  });
+)JS";
+
     static constexpr const char* kScriptJs1 = R"JS(
   const send = (obj) => window.chrome?.webview?.postMessage(obj);
   const $ = (id) => document.getElementById(id);
@@ -2260,7 +2359,7 @@ procray --mcp</pre>
   const LANG_NAMES = { en: 'English', ru: 'Русский', uk: 'Українська', de: 'Deutsch', es: 'Español', zh: '简体中文' };
 
   const state = {
-    version: '1.4.0',
+    version: '1.5.0',
     tab: 'processes',
     sortBy: 'cpu',
     filter: '',
@@ -2279,6 +2378,7 @@ procray --mcp</pre>
     resetArmed: false,
     resetTimer: null,
     cpuHist: [],
+    cpuTempHist: [],
     ramHist: [],
     gpuHist: [],
     gpuTempHist: [],
@@ -2302,6 +2402,8 @@ procray --mcp</pre>
       close_to_tray: true,
       minimize_to_tray: false,
       show_tray_icon: true,
+      tray_icon_mode: 'logo',
+      tray_live_tooltip: true,
       always_on_top: false,
       remember_window_bounds: true,
       theme: 'auto',
@@ -2318,6 +2420,7 @@ procray --mcp</pre>
       default_tab: 'processes',
       default_sort: 'cpu',
       kpi_cpu: true,
+      kpi_cpu_temp: false,
       kpi_ram: true,
       kpi_gpu: true,
       kpi_gpu_temp: false,
@@ -2819,6 +2922,7 @@ procray --mcp</pre>
     const s = state.settings;
     const map = {
       cpu: !!s.kpi_cpu,
+      cpu_temp: !!s.kpi_cpu_temp,
       ram: !!s.kpi_ram,
       gpu: !!s.kpi_gpu && !!s.hw_gpu,
       gpu_temp: !!s.kpi_gpu_temp && !!s.hw_gpu,
@@ -2845,6 +2949,7 @@ procray --mcp</pre>
   function renderHardwareKpis(recordHist = true) {
     const hw = state.lastHw;
     if (!hw) return;
+    if (typeof renderCpuTempKpis === 'function') renderCpuTempKpis(hw, recordHist);
 
     const gpus = hw.gpus || [];
     const disks = hw.disks || [];
@@ -3004,13 +3109,16 @@ procray --mcp</pre>
       const commitPct = hw.commit_limit_bytes > 0 ? Math.min(100, (hw.commit_used_bytes / hw.commit_limit_bytes) * 100) : 0;
       const clkStr = hw.cpu_clock_mhz > 0 ? `${(hw.cpu_clock_mhz / 1000).toFixed(2)} GHz` : '—';
       const maxClkStr = hw.cpu_max_clock_mhz > 0 ? ` / ${(hw.cpu_max_clock_mhz / 1000).toFixed(2)} GHz` : '';
+      const cpuTempBadge = (state.settings.hw_sensors && hw.has_cpu_temp)
+        ? `<span class="pill ${hw.cpu_temp_source === 'ACPI' ? 'muted' : (hw.cpu_temp_c >= 82 ? 'frozen' : (hw.cpu_temp_c >= 68 ? 'warn' : 'ok'))}" title="${esc(hw.cpu_temp_source === 'ACPI' ? t('cpu_temp_acpi_tip') : hw.cpu_temp_source)}">${hw.cpu_temp_c}°C${hw.cpu_temp_source === 'ACPI' ? ' · ACPI' : (hw.cpu_temp_source ? ' · ' + esc(hw.cpu_temp_source) : '')}</span>`
+        : '';
       html.push(`<div class="hw-sec">
         <div class="sec-title">${esc(t('hw_sec_cpu'))}</div>
         <div class="hw-grid-2">
           <div class="hw-card">
             <div class="hw-card-hdr">
               <div>
-                <div class="hw-badges"><span class="pill muted">CPU</span><span class="pill ok">${esc(t('logical_cores', { n: snap.logical_cores || 1 }))}</span></div>
+                <div class="hw-badges"><span class="pill muted">CPU</span><span class="pill ok">${esc(t('logical_cores', { n: snap.logical_cores || 1 }))}</span>${cpuTempBadge}</div>
                 <div class="hw-card-name">${esc(hw.cpu_name || 'CPU')}</div>
               </div>
               <div class="hw-big">${cpuPct.toFixed(1)}%</div>
@@ -3044,6 +3152,9 @@ procray --mcp</pre>
     }
 
     // 2. Graphics (GPUs)
+)JS";
+
+    static constexpr const char* kScriptJsHw2 = R"JS(
     const filtGpus = gpus.filter(g => matches(`${g.name} ${g.vendor} gpu graphics vram video`));
     if (!q || filtGpus.length) {
       let gpuBody = '';
@@ -3087,9 +3198,6 @@ procray --mcp</pre>
     }
 
     // 3. Storage — SSD, NVMe & HDD
-)JS";
-
-    static constexpr const char* kScriptJsHw2 = R"JS(
     const filtDisks = disks.filter(d => matches(`${d.model} ${d.media_type} ${d.bus_type} ${d.letters} ssd hdd nvme disk storage`));
     if (!q || filtDisks.length) {
       let diskBody = '';
@@ -3169,6 +3277,42 @@ procray --mcp</pre>
     }
 
     root.innerHTML = html.length ? html.join('') : `<div class="empty-box">${esc(t('hw_no_match'))}</div>`;
+  }
+)JS";
+
+    static constexpr const char* kScriptJsCpuTemp = R"JS(
+  function renderCpuTempKpis(hw, recordHist) {
+    const cpuTempPill = $('kpiCpuTemp');
+    const cpuTempVal = $('kpiCpuTempVal');
+    const cpuTempSub = $('kpiCpuTempSub');
+    if (hw.has_cpu_temp) {
+      const isAcpi = hw.cpu_temp_source === 'ACPI';
+      const tier = isAcpi ? 'acpi' : tempTier(hw.cpu_temp_c);
+      if (state.settings.hw_sensors || state.settings.kpi_cpu_temp) {
+        cpuTempPill.textContent = `${hw.cpu_temp_c}°C`;
+        cpuTempPill.className = `kpi-temp ${tier}`;
+        cpuTempPill.title = isAcpi ? t('cpu_temp_acpi_tip') : (hw.cpu_temp_source || 'CPU');
+        cpuTempPill.style.display = 'inline-flex';
+      } else {
+        cpuTempPill.style.display = 'none';
+      }
+      const col = isAcpi ? (cssVar('--text-2') || '#A1A1AA')
+        : (tier === 'hot' ? (cssVar('--danger') || '#FF4D00')
+          : (tier === 'warm' ? (cssVar('--amber') || '#F59E0B') : (cssVar('--emerald') || '#10B981')));
+      cpuTempVal.textContent = `${hw.cpu_temp_c}°C`;
+      cpuTempVal.style.color = col;
+      cpuTempSub.textContent = isAcpi ? 'ACPI (BIOS)' : (hw.cpu_temp_source || 'CPU');
+      cpuTempSub.title = isAcpi ? t('cpu_temp_acpi_tip') : (hw.cpu_name || '');
+      if (recordHist) { state.cpuTempHist.push(hw.cpu_temp_c); if (state.cpuTempHist.length > 40) state.cpuTempHist.shift(); }
+      renderSpark('sparkCpuTemp', state.cpuTempHist, col);
+    } else {
+      cpuTempPill.style.display = 'none';
+      cpuTempVal.textContent = '—';
+      cpuTempVal.style.color = '';
+      cpuTempSub.textContent = t('cpu_temp_none');
+      cpuTempSub.title = t('cpu_temp_acpi_tip');
+      renderSpark('sparkCpuTemp', [], cssVar('--text-3') || '#71717A');
+    }
   }
 )JS";
 
@@ -3335,6 +3479,7 @@ procray --mcp</pre>
   // Navigation & Topbar bindings
   document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
   $('kpiCpuCard').addEventListener('click', () => switchTab('hardware'));
+  $('kpiCpuTempCard').addEventListener('click', () => switchTab('hardware'));
   $('kpiRamCard').addEventListener('click', () => switchTab('hardware'));
   $('kpiGpuCard').addEventListener('click', () => switchTab('hardware'));
   $('kpiGpuTempCard').addEventListener('click', () => switchTab('hardware'));
@@ -3578,7 +3723,7 @@ procray --mcp</pre>
     if (!msg || typeof msg !== 'object') return;
     switch (msg.type) {
       case 'init':
-        state.version = msg.version || '1.4.0';
+        state.version = msg.version || '1.5.0';
         $('verBadge').textContent = 'v' + state.version;
         state.exePath = msg.exe_path || 'procray.exe';
         state.isElevated = !!msg.is_elevated;
@@ -3707,10 +3852,12 @@ procray --mcp</pre>
     html += kI18nJsHw;
     html += kI18nJsUpd;
     html += kI18nJsUpd2;
+    html += kI18nJsTray;
     html += kScriptJs1;
     html += kScriptJs2;
     html += kScriptJsHw;
     html += kScriptJsHw2;
+    html += kScriptJsCpuTemp;
     html += kScriptJs3;
     html += kScriptJs4;
     return html;

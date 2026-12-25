@@ -80,6 +80,9 @@ struct HardwareSnapshot {
     std::string cpu_name;
     uint32_t cpu_clock_mhz = 0;
     uint32_t cpu_max_clock_mhz = 0;
+    bool has_cpu_temp = false;
+    int cpu_temp_c = 0;
+    std::string cpu_temp_source; // "HWiNFO" | "CoreTemp" | "LHM" | "OHM" | "ACPI" | ""
     uint64_t uptime_seconds = 0;
     uint64_t commit_used_bytes = 0;
     uint64_t commit_limit_bytes = 0;
@@ -138,7 +141,12 @@ private:
     void shutdown_nvml();
     void refresh_disk_metadata_if_needed();
 
-    void sample_cpu_and_memory(HardwareSnapshot& out);
+    void sample_cpu_and_memory(HardwareSnapshot& out, bool read_sensors);
+    bool read_cpu_temp_hybrid(int& temp_c_out, std::string& source_out);
+    bool read_cpu_temp_hwinfo(int& temp_c_out);
+    bool read_cpu_temp_coretemp(int& temp_c_out);
+    bool read_cpu_temp_wmi(const wchar_t* wmi_namespace, int& temp_c_out);
+    bool read_cpu_temp_acpi_pdh(int& temp_c_out);
     void sample_gpus(HardwareSnapshot& out, bool read_sensors);
     void sample_disks(HardwareSnapshot& out, bool read_sensors);
     void sample_network(HardwareSnapshot& out);
@@ -155,7 +163,19 @@ private:
     void* pdh_disk_time_ = nullptr;
     void* pdh_disk_read_ = nullptr;
     void* pdh_disk_write_ = nullptr;
+    void* pdh_thermal_hp_ = nullptr;
+    void* pdh_thermal_k_ = nullptr;
     bool pdh_primed_ = false;
+
+    // Backoff timers for optional sensor probes (avoid wasted overhead when tools aren't running)
+    uint64_t next_hwinfo_probe_tick_ = 0;
+    uint64_t next_coretemp_probe_tick_ = 0;
+    uint64_t next_lhm_probe_tick_ = 0;
+    uint64_t next_ohm_probe_tick_ = 0;
+    uint64_t last_cpu_temp_tick_ = 0;
+    bool cached_has_cpu_temp_ = false;
+    int cached_cpu_temp_c_ = 0;
+    std::string cached_cpu_temp_src_;
 
     // Optional runtime NVIDIA NVML handle
     HMODULE nvml_mod_ = nullptr;
